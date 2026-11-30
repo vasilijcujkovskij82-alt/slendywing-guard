@@ -167,6 +167,24 @@ function resolve(text) {
  * Приводит значение поля "эмодзи" к виду, понятному ButtonBuilder.setEmoji.
  * Понимает :name:, <:name:id>, <a:name:id> и обычный юникод.
  */
+const VS16 = '\uFE0F';
+const EMOJI_PRESENTATION = /\p{Emoji_Presentation}/u;
+const EMOJI_CHAR = /\p{Emoji}/u;
+
+// Discord не принимает некоторые юникод-эмодзи без U+FE0F (например, «🗑»).
+// Если у одиночного символа текстовое представление — добавляем его.
+function withEmojiPresentation(value) {
+  if (value.includes(VS16) || EMOJI_PRESENTATION.test(value)) return value;
+
+  const chars = [...value];
+  if (chars.length !== 1) return value;
+
+  const code = chars[0].codePointAt(0);
+  if (code <= 0x7f || !EMOJI_CHAR.test(chars[0])) return value;
+
+  return value + VS16;
+}
+
 function forButton(value) {
   if (!value) return null;
 
@@ -182,7 +200,7 @@ function forButton(value) {
     return emoji ? { animated: emoji.animated, name: emoji.name, id: emoji.id } : null;
   }
 
-  return trimmed; // юникод-эмодзи
+  return withEmojiPresentation(trimmed); // юникод-эмодзи
 }
 
 /** Ищет emoji в тексте, чтобы предупредить о ненайденных :name: */
