@@ -23,6 +23,8 @@ const {
   LabelBuilder,
   UserSelectMenuBuilder,
   StringSelectMenuBuilder,
+  TextInputBuilder,
+  TextInputStyle,
   ContainerBuilder,
   TextDisplayBuilder,
   MessageFlags,
@@ -49,6 +51,8 @@ const FALLBACK = {
     ruleLabel: 'Выбери правило',
     countLabel: 'Кол-во предупреждений за акт',
     actLabel: 'Акт',
+    muteLabel: 'Выдача мута',
+    gulagLabel: 'Посадить в гулаг?',
   },
   publication: {
     content: '### ༻❗│ {member}',
@@ -57,9 +61,18 @@ const FALLBACK = {
       '*𝄢 🛡️ │ Модератор: {moderator}*\n\n' +
       '𝄢│ Участник: **{member}**\n' +
       '𝄢│ Пункт: **{point}**\n' +
-      '𝄢│ Правило: **{rule}**\n' +
+      '𝄢│ Правило: **{rule} │ {ruleText}**\n' +
       '𝄢│ Кол-во предупреждений: **{count} /3**\n' +
-      '𝄢│ АКТ: **{act}**',
+      '𝄢│ АКТ: **{act}**\n' +
+      '𝄢│ Мут: **{mute}**\n' +
+      '𝄢│ Гулаг: **{gulag}**',
+  },
+  // Гулаг: снимаем роль участника и выдаём роль нарушителя.
+  // Кнопка «Выпустить с гулага» возвращает роли обратно.
+  gulag: {
+    memberRoleId: '1294389779022221433',
+    violatorRoleId: '1563532837456584824',
+    buttonLabel: '𝄢🔒│Выпустить с гулага',
   },
   moderatorRoles: [],
   deniedText: '## ༻ ❌ │ Действие невозможно',
@@ -187,7 +200,7 @@ function parseColor(value, fallback = DEFAULT_COLOR) {
 // {member}, {moderator}, {point}, {rule}, {ruleText}, {count}, {act}
 function fillTemplate(template, values) {
   return String(template || '').replace(
-    /\{(member|moderator|point|rule|ruleText|count|act)\}/g,
+    /\{(member|moderator|point|rule|ruleText|count|act|mute|gulag)\}/g,
     (whole, key) => (values[key] == null ? '' : String(values[key]))
   );
 }
@@ -313,7 +326,6 @@ async function openPointMenu(interaction) {
     .addOptions(
       points.slice(0, OPTIONS_PER_SELECT).map((point) => ({
         label: clip(point.label, 100),
-        description: clip(`Правил: ${point.rules.length}`, 100),
         value: point.value,
       }))
     );
@@ -351,7 +363,6 @@ async function pickPoint(interaction) {
     );
 
   await interaction.update({
-    content: `**${clip(point.label, 200)}**`,
     components: [new ActionRowBuilder().addComponents(select)],
   });
 }
@@ -393,10 +404,46 @@ async function pickRule(interaction) {
           .setMaxValues(1)
       ),
     numberSelect('pred_count', label('countLabel'), ['1', '2', '3']),
-    numberSelect('pred_act', label('actLabel'), ['1', '2'])
+    numberSelect('pred_act', label('actLabel'), ['1', '2']),
+    // Мут не обязателен: просто записываем длительность в таблицу
+    new LabelBuilder()
+      .setLabel(label('muteLabel'))
+      .setTextInputComponent(
+        new TextInputBuilder()
+          .setCustomId('pred_mute')
+          .setStyle(TextInputStyle.Short)
+          .setRequired(false)
+          .setMaxLength(100)
+      ),
+    // Гулаг не обязателен: «Да» снимает роль участника и выдаёт роль нарушителя
+    new LabelBuilder()
+      .setLabel(label('gulagLabel'))
+      .setStringSelectMenuComponent(
+        new StringSelectMenuBuilder()
+          .setCustomId('pred_gulag')
+          .setMinValues(0)
+          .setMaxValues(1)
+          .setRequired(false)
+          .addOptions(
+            { label: 'Да', value: 'yes' },
+            { label: 'Нет', value: 'no' }
+          )
+      )
   );
 
   await interaction.showModal(modal);
+}
+
+// Кнопка «Выпустить с гулага» — появляется на публикации, если участника посадили
+function releaseButton(data, memberId) {
+  const label =
+    String(data.gulag?.buttonLabel || FALLBACK.gulag.buttonLabel).slice(0, 80) ||
+    FALLBACK.gulag.buttonLabel;
+
+  return new ButtonBuilder()
+    .setCustomId(`predungulag:${memberId}`)
+    .setLabel(label)
+    .setStyle(ButtonStyle.Secondary);
 }
 
 // ---------------------------------------------------------------------------
@@ -421,10 +468,13 @@ function publicationView(interaction, values) {
   // Аватарка SW — миниатюра справа
   if (icon) embed.setThumbnail(icon);
 
+  const buttons = [createButton(data), deleteButton(data)];
+  if (values.gulagApplied) buttons.push(releaseButton(data, values.memberId));
+
   return {
     content: emojis.resolve(content).slice(0, 2000),
     embeds: [embed],
-    components: [new ActionRowBuilder().addComponents(createButton(data), deleteButton(data))],
+    components: [new ActionRowBuilder().addComponents(...buttons)],
     allowedMentions: { users: [values.memberId], repliedUser: false },
   };
 }
@@ -462,6 +512,15 @@ async function submitPred(interaction) {
   const countRaw = selectValue('pred_count');
   const act = selectValue('pred_act');
 
+  let mute = '';
+  try {
+    mute = String(interaction.fields.getTextInputValue('pred_mute') || '').trim();
+  } catch {
+    mute = '';
+  }
+
+  const gulag = selectValue('pred_gulag') === 'yes';
+
   if (!user) {
     await interaction.reply({
       content: 'Выбери участника.',
@@ -490,6 +549,41 @@ async function submitPred(interaction) {
   }
 
   const count = Number.parseInt(countRaw, 10);
+
+  // Гулаг: снимаем роль участника и выдаём роль нарушителя.
+  // Делаем это до публикации, чтобы таблица не появилась без наказания.
+  if (gulag) {
+    const cfg = data.gulag || FALLBACK.gulag;
+
+    let target = null;
+    if (interaction.guild) {
+      try {
+        target = await interaction.guild.members.fetch(user.id);
+      } catch {
+        target = null;
+      }
+    }
+
+    if (!target) {
+      await interaction.reply({
+        content: 'Не нашёл участника на сервере — гулаг не выдан.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    try {
+      await target.roles.remove(cfg.memberRoleId, 'Гулаг: выдача предупреждения');
+      await target.roles.add(cfg.violatorRoleId, 'Гулаг: выдача предупреждения');
+    } catch (err) {
+      console.log(`  [!] Не удалось посадить в гулаг: ${err.message}`);
+      await interaction.reply({
+        content: `Не удалось посадить в гулаг: ${err.message}`,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+  }
 
   // Сообщение с «➕» ищем по id из окна: после выбора пункта и правила
   // interaction.message указывает на эфемерный список, а не на карточку
@@ -521,6 +615,9 @@ async function submitPred(interaction) {
       ruleText: rule.text,
       count: String(count),
       act,
+      mute: mute || '—',
+      gulag: gulag ? 'Да' : 'Нет',
+      gulagApplied: gulag,
     });
 
     // Публикуем ответом на сообщение с «➕» (как в проверке достижений)
@@ -548,6 +645,76 @@ async function submitPred(interaction) {
 }
 
 // ---------------------------------------------------------------------------
+// «Выпустить с гулага» — возвращаем роль участника и снимаем роль нарушителя
+// ---------------------------------------------------------------------------
+async function releaseGulag(interaction) {
+  const data = read();
+
+  if (!canModerate(interaction, data)) {
+    await interaction.reply(deniedView(data));
+    return;
+  }
+
+  const cfg = data.gulag || FALLBACK.gulag;
+  const memberId = String(interaction.customId).split(':')[1] || '';
+
+  let target = null;
+  if (interaction.guild) {
+    try {
+      target = await interaction.guild.members.fetch(memberId);
+    } catch {
+      target = null;
+    }
+  }
+
+  if (!target) {
+    await interaction.reply({
+      content: 'Участник не найден на сервере.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  try {
+    await target.roles.remove(cfg.violatorRoleId, 'Освобождение из гулага');
+    await target.roles.add(cfg.memberRoleId, 'Освобождение из гулага');
+  } catch (err) {
+    console.log(`  [!] Не удалось выпустить из гулага: ${err.message}`);
+    await interaction.reply({
+      content: `Не удалось выпустить из гулага: ${err.message}`,
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  // Убираем кнопку «Выпустить с гулага» с публикации
+  const componentId = (component) => component.customId ?? component.data?.custom_id;
+
+  const rows = (interaction.message?.components || [])
+    .map((row) => {
+      const kept = row.components
+        .filter((component) => componentId(component) !== interaction.customId)
+        .map((component) => ButtonBuilder.from(component));
+      return kept.length ? new ActionRowBuilder().addComponents(...kept) : null;
+    })
+    .filter(Boolean);
+
+  try {
+    await interaction.update({ components: rows });
+  } catch {
+    await interaction.deferUpdate().catch(() => {});
+  }
+
+  await interaction
+    .followUp({
+      content: `Участник <@${memberId}> выпущен из гулага.`,
+      flags: MessageFlags.Ephemeral,
+      allowedMentions: { users: [] },
+    })
+    .catch(() => {});
+}
+
+// ---------------------------------------------------------------------------
 // Удаление предупреждения
 // ---------------------------------------------------------------------------
 async function deletePost(interaction) {
@@ -571,6 +738,7 @@ module.exports = {
   pickPoint,
   pickRule,
   submitPred,
+  releaseGulag,
   deletePost,
   canModerate,
   deniedView,

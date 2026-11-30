@@ -445,11 +445,16 @@
         <div class="row"><label>Подсказка списка правил</label><input type="text" id="predRuleLabel" placeholder="Выбери правило"></div>
         <div class="row"><label>Подпись поля «Кол-во предупреждений за акт»</label><input type="text" id="predCountLabel" placeholder="Кол-во предупреждений за акт"></div>
         <div class="row"><label>Подпись поля «Акт»</label><input type="text" id="predActLabel" placeholder="Акт"></div>
+        <div class="row"><label>Подпись поля «Выдача мута»</label><input type="text" id="predMuteLabel" placeholder="Выдача мута"></div>
+        <div class="row"><label>Подпись поля «Посадить в гулаг?»</label><input type="text" id="predGulagLabel" placeholder="Посадить в гулаг?"></div>
       </div>
       <div class="hint">
         Пункт и правило берутся из раздела «ПРАВИЛА» в навигации: сначала выбирается пункт (1.0, 1.1 …),
         затем правило этого пункта — с номером и полным текстом, как в проверке достижений.
         «Кол-во предупреждений за акт» — список 1 / 2 / 3, «Акт» — список 1 / 2.
+        «Выдача мута» — свободный текст (необязательно), «Посадить в гулаг?» — Да / Нет (необязательно).
+        Гулаг снимает роль участника (1294389779022221433), выдаёт роль нарушителя (1563532837456584824)
+        и добавляет на публикацию кнопку «𝄢🔒│Выпустить с гулага».
         Подписи полей и заголовок окна — до 45 символов.
       </div>
     </div>
@@ -473,7 +478,8 @@
       <div class="hint">
         Плейсхолдеры: <b>{member}</b> — упоминание участника, <b>{moderator}</b> — упоминание модератора,
         <b>{point}</b> — пункт (1.1), <b>{rule}</b> — номер правила, <b>{ruleText}</b> — текст правила,
-        <b>{count}</b> — кол-во предупреждений, <b>{act}</b> — акт.
+        <b>{count}</b> — кол-во предупреждений, <b>{act}</b> — акт, <b>{mute}</b> — выданный мут,
+        <b>{gulag}</b> — Да / Нет.
       </div>
       <div class="row" style="margin-top:12px">
         <label>Роли модераторов, которые могут удалять посты (ID через запятую)</label>
@@ -2209,6 +2215,8 @@ function fillPredDom() {
     predRuleLabel: predState.modal?.ruleLabel || '',
     predCountLabel: predState.modal?.countLabel || '',
     predActLabel: predState.modal?.actLabel || '',
+    predMuteLabel: predState.modal?.muteLabel || '',
+    predGulagLabel: predState.modal?.gulagLabel || '',
     predPubContent: predState.publication?.content || '',
     predPubAuthor: predState.publication?.author || '',
     predPubDescription: predState.publication?.description || '',
@@ -2259,6 +2267,8 @@ function bindPredFields() {
     predRuleLabel: (value) => { predState.modal = predState.modal || {}; predState.modal.ruleLabel = value; },
     predCountLabel: (value) => { predState.modal = predState.modal || {}; predState.modal.countLabel = value; },
     predActLabel: (value) => { predState.modal = predState.modal || {}; predState.modal.actLabel = value; },
+    predMuteLabel: (value) => { predState.modal = predState.modal || {}; predState.modal.muteLabel = value; },
+    predGulagLabel: (value) => { predState.modal = predState.modal || {}; predState.modal.gulagLabel = value; },
     predPubContent: (value) => { predState.publication = predState.publication || {}; predState.publication.content = value; },
     predPubAuthor: (value) => { predState.publication = predState.publication || {}; predState.publication.author = value; },
     predPubDescription: (value) => { predState.publication = predState.publication || {}; predState.publication.description = value; },

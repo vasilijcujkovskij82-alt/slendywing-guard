@@ -16,12 +16,19 @@
     "pointLabel": "Выбери пункт",
     "ruleLabel": "Выбери правило",
     "countLabel": "Кол-во предупреждений за акт",
-    "actLabel": "Акт"
+    "actLabel": "Акт",
+    "muteLabel": "Выдача мута",
+    "gulagLabel": "Посадить в гулаг?"
   },
   "publication": {
     "content": "### ༻❗│ {member}",
     "author": " ༻❗│ Предупреждение ",
-    "description": "*𝄢 🛡️ │ Модератор: {moderator}*\n\n𝄢│ Участник: **{member}**\n𝄢│ Пункт: **{point}**\n𝄢│ Правило: **{rule}**\n𝄢│ Кол-во предупреждений: **{count} /3**\n𝄢│ АКТ: **{act}**"
+    "description": "*𝄢 🛡️ │ Модератор: {moderator}*\n\n𝄢│ Участник: **{member}**\n𝄢│ Пункт: **{point}**\n𝄢│ Правило: **{rule} │ {ruleText}**\n𝄢│ Кол-во предупреждений: **{count} /3**\n𝄢│ АКТ: **{act}**\n𝄢│ Мут: **{mute}**\n𝄢│ Гулаг: **{gulag}**"
+  },
+  "gulag": {
+    "memberRoleId": "1294389779022221433",
+    "violatorRoleId": "1563532837456584824",
+    "buttonLabel": "𝄢🔒│Выпустить с гулага"
   },
   "moderatorRoles": [
     "1530261219766702140",

@@ -647,6 +647,8 @@ const server = http.createServer((req, res) => {
         ['ruleLabel', 'Правило'],
         ['countLabel', 'Кол-во предупреждений за акт'],
         ['actLabel', 'Акт'],
+        ['muteLabel', 'Выдача мута'],
+        ['gulagLabel', 'Посадить в гулаг?'],
       ]) {
         if ((data.modal?.[id] || '').length > 45) {
           return send(

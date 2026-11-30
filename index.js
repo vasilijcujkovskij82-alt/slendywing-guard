@@ -578,6 +578,16 @@ client.on('interactionCreate', async (interaction) => {
       return;
     }
 
+    // predungulag:<id участника> — выпустить из гулага
+    if (id.startsWith('predungulag:')) {
+      try {
+        await pred.releaseGulag(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка выпуска из гулага: ${err.message}`);
+      }
+      return;
+    }
+
     // games:* — каталог игр
     if (id.startsWith('games:')) {
       try {
