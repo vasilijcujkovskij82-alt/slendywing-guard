@@ -441,14 +441,15 @@
       <div class="grid">
         <div class="row"><label>Заголовок окна</label><input type="text" id="predModalTitle" placeholder="Выдача предупреждений"></div>
         <div class="row"><label>Подпись поля «Участник»</label><input type="text" id="predMemberLabel" placeholder="Участник"></div>
-        <div class="row"><label>Подпись поля «Глава»</label><input type="text" id="predChapterLabel" placeholder="Глава"></div>
-        <div class="row"><label>Подпись поля «Пункт»</label><input type="text" id="predPointLabel" placeholder="Пункт"></div>
+        <div class="row"><label>Подсказка списка пунктов</label><input type="text" id="predPointLabel" placeholder="Выбери пункт"></div>
+        <div class="row"><label>Подсказка списка правил</label><input type="text" id="predRuleLabel" placeholder="Выбери правило"></div>
         <div class="row"><label>Подпись поля «Кол-во предупреждений за акт»</label><input type="text" id="predCountLabel" placeholder="Кол-во предупреждений за акт"></div>
         <div class="row"><label>Подпись поля «Акт»</label><input type="text" id="predActLabel" placeholder="Акт"></div>
       </div>
       <div class="hint">
+        Пункт и правило выбираются из раздела «ПРАВИЛА» в навигации: сначала пункт (1.0, 1.1 …), потом правило из него.
         «Кол-во предупреждений за акт» — список 1 / 2 / 3, «Акт» — список 1 / 2.
-        Подписи полей и заголовок окна — до 45 символов.
+        Подсказки списков, подписи полей и заголовок окна — до 45 символов.
       </div>
     </div>
 
@@ -470,8 +471,8 @@
       </div>
       <div class="hint">
         Плейсхолдеры: <b>{member}</b> — упоминание участника, <b>{moderator}</b> — упоминание модератора,
-        <b>{chapter}</b> — глава, <b>{point}</b> — пункт, <b>{count}</b> — кол-во предупреждений,
-        <b>{act}</b> — акт.
+        <b>{point}</b> — пункт (1.1), <b>{rule}</b> — номер правила, <b>{ruleText}</b> — текст правила,
+        <b>{count}</b> — кол-во предупреждений, <b>{act}</b> — акт.
       </div>
       <div class="row" style="margin-top:12px">
         <label>Роли модераторов, которые могут удалять посты (ID через запятую)</label>
@@ -2203,8 +2204,8 @@ function fillPredDom() {
     predDeleteEmoji: predState.deleteButton?.emoji || '🗑️',
     predModalTitle: predState.modal?.title || '',
     predMemberLabel: predState.modal?.memberLabel || '',
-    predChapterLabel: predState.modal?.chapterLabel || '',
     predPointLabel: predState.modal?.pointLabel || '',
+    predRuleLabel: predState.modal?.ruleLabel || '',
     predCountLabel: predState.modal?.countLabel || '',
     predActLabel: predState.modal?.actLabel || '',
     predPubContent: predState.publication?.content || '',
@@ -2253,8 +2254,8 @@ function bindPredFields() {
     predDeleteEmoji: (value) => { predState.deleteButton = predState.deleteButton || {}; predState.deleteButton.emoji = value.trim() || '🗑️'; },
     predModalTitle: (value) => { predState.modal = predState.modal || {}; predState.modal.title = value; },
     predMemberLabel: (value) => { predState.modal = predState.modal || {}; predState.modal.memberLabel = value; },
-    predChapterLabel: (value) => { predState.modal = predState.modal || {}; predState.modal.chapterLabel = value; },
     predPointLabel: (value) => { predState.modal = predState.modal || {}; predState.modal.pointLabel = value; },
+    predRuleLabel: (value) => { predState.modal = predState.modal || {}; predState.modal.ruleLabel = value; },
     predCountLabel: (value) => { predState.modal = predState.modal || {}; predState.modal.countLabel = value; },
     predActLabel: (value) => { predState.modal = predState.modal || {}; predState.modal.actLabel = value; },
     predPubContent: (value) => { predState.publication = predState.publication || {}; predState.publication.content = value; },
@@ -2303,8 +2304,8 @@ async function savePred() {
 
   for (const [id, label] of [
     ['memberLabel', 'Участник'],
-    ['chapterLabel', 'Глава'],
     ['pointLabel', 'Пункт'],
+    ['ruleLabel', 'Правило'],
     ['countLabel', 'Кол-во предупреждений за акт'],
     ['actLabel', 'Акт'],
   ]) {

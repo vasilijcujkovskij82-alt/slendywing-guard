@@ -643,8 +643,8 @@ const server = http.createServer((req, res) => {
 
       for (const [id, label] of [
         ['memberLabel', 'Участник'],
-        ['chapterLabel', 'Глава'],
         ['pointLabel', 'Пункт'],
+        ['ruleLabel', 'Правило'],
         ['countLabel', 'Кол-во предупреждений за акт'],
         ['actLabel', 'Акт'],
       ]) {

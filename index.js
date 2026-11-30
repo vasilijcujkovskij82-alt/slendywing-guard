@@ -558,10 +558,10 @@ client.on('interactionCreate', async (interaction) => {
       return;
     }
 
-    // predcreate — открыть окно выдачи предупреждения
+    // predcreate — открыть выбор пункта и правила для предупреждения
     if (id === 'predcreate') {
       try {
-        await pred.openModal(interaction);
+        await pred.openPointMenu(interaction);
       } catch (err) {
         console.log(`  [!] Ошибка окна предупреждения: ${err.message}`);
       }
@@ -609,6 +609,26 @@ client.on('interactionCreate', async (interaction) => {
         await review.pickAchievement(interaction);
       } catch (err) {
         console.log(`  [!] Ошибка выбора достижения: ${err.message}`);
+      }
+      return;
+    }
+
+    // predpoint:<id карточки> — выбрали пункт правил
+    if (interaction.customId.startsWith('predpoint:')) {
+      try {
+        await pred.pickPoint(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка выбора пункта правил: ${err.message}`);
+      }
+      return;
+    }
+
+    // predrule:<id карточки>;<пункт> — выбрали правило, открываем окно
+    if (interaction.customId.startsWith('predrule:')) {
+      try {
+        await pred.pickRule(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка выбора правила: ${err.message}`);
       }
       return;
     }

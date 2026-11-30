@@ -19,8 +19,6 @@ const {
   ButtonBuilder,
   ButtonStyle,
   ModalBuilder,
-  TextInputBuilder,
-  TextInputStyle,
   LabelBuilder,
   UserSelectMenuBuilder,
   StringSelectMenuBuilder,
@@ -46,8 +44,8 @@ const FALLBACK = {
   modal: {
     title: 'Выдача предупреждений',
     memberLabel: 'Участник',
-    chapterLabel: 'Глава',
-    pointLabel: 'Пункт',
+    pointLabel: 'Выбери пункт',
+    ruleLabel: 'Выбери правило',
     countLabel: 'Кол-во предупреждений за акт',
     actLabel: 'Акт',
   },
@@ -57,8 +55,8 @@ const FALLBACK = {
     description:
       '*𝄢 🛡️ │ Модератор: {moderator}*\n\n' +
       '𝄢│ Участник: **{member}**\n' +
-      '𝄢│ Глава: **{chapter}**\n' +
       '𝄢│ Пункт: **{point}**\n' +
+      '𝄢│ Правило: **{rule}**\n' +
       '𝄢│ Кол-во предупреждений: **{count} /3**\n' +
       '𝄢│ АКТ: **{act}**',
   },
@@ -91,6 +89,71 @@ function read() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Пункты и правила из раздела «ПРАВИЛА» навигации (content.json)
+// ---------------------------------------------------------------------------
+// В тексте правил пункты выглядят как «## 𝄢│1.1. ПРАВИЛА ЧАТОВ:»,
+// а сами правила — как «> ### 𝄢 1 │ ...».
+const CONTENT_PATH = path.join(__dirname, 'content.json');
+const POINT_LINE = /^##\s*.*?│\s*(\d+\.\d+)\.?\s*(.*)$/;
+const RULE_LINE = /^>\s*###\s*.*?(\d+)\s*│\s*(.+)$/;
+const OPTIONS_PER_SELECT = 25;
+
+let rulesCached = null;
+let rulesMtimeMs = -1;
+
+function parseRules(text) {
+  const points = [];
+  let current = null;
+
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const pointMatch = line.match(POINT_LINE);
+    if (pointMatch) {
+      const value = pointMatch[1];
+      const title = pointMatch[2].replace(/:\s*$/, '').trim();
+      current = {
+        value,
+        label: `${value}. ${title}`.trim(),
+        rules: [],
+      };
+      points.push(current);
+      continue;
+    }
+
+    const ruleMatch = line.match(RULE_LINE);
+    if (ruleMatch && current) {
+      current.rules.push({
+        number: ruleMatch[1],
+        text: ruleMatch[2].trim(),
+        value: ruleMatch[1],
+      });
+    }
+  }
+
+  return points.filter((point) => point.rules.length);
+}
+
+function readRules() {
+  let mtimeMs = -1;
+  try {
+    mtimeMs = fs.statSync(CONTENT_PATH).mtimeMs;
+  } catch {
+    return rulesCached || [];
+  }
+
+  if (rulesCached && mtimeMs === rulesMtimeMs) return rulesCached;
+
+  try {
+    const data = JSON.parse(fs.readFileSync(CONTENT_PATH, 'utf8'));
+    rulesCached = parseRules(data?.sections?.rules?.text || '');
+    rulesMtimeMs = mtimeMs;
+  } catch (err) {
+    console.log(`  [!] content.json не прочитан (${err.message}), список правил пуст.`);
+  }
+
+  return rulesCached || [];
+}
+
 // Цвет рамки: hex («#262B64») или RGB («38 43 100»).
 function parseColor(value, fallback = DEFAULT_COLOR) {
   const text = String(value ?? '').trim();
@@ -113,10 +176,10 @@ function parseColor(value, fallback = DEFAULT_COLOR) {
   return fallback;
 }
 
-// {member}, {moderator}, {chapter}, {point}, {count}, {act}
+// {member}, {moderator}, {point}, {rule}, {ruleText}, {count}, {act}
 function fillTemplate(template, values) {
   return String(template || '').replace(
-    /\{(member|moderator|chapter|point|count|act)\}/g,
+    /\{(member|moderator|point|rule|ruleText|count|act)\}/g,
     (whole, key) => (values[key] == null ? '' : String(values[key]))
   );
 }
@@ -198,18 +261,6 @@ function mainView(interaction) {
 // ---------------------------------------------------------------------------
 // Окно выдачи предупреждения
 // ---------------------------------------------------------------------------
-function textField(customId, label, maxLength = 100) {
-  return new LabelBuilder()
-    .setLabel(String(label).slice(0, 45))
-    .setTextInputComponent(
-      new TextInputBuilder()
-        .setCustomId(customId)
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setMaxLength(maxLength)
-    );
-}
-
 // Список чисел для «Кол-во предупреждений» (1–3) и «Акт» (1–2)
 function numberSelect(customId, label, values) {
   const select = new StringSelectMenuBuilder()
@@ -225,7 +276,7 @@ function numberSelect(customId, label, values) {
     .setStringSelectMenuComponent(select);
 }
 
-async function openModal(interaction) {
+async function openPointMenu(interaction) {
   const data = read();
 
   if (!canModerate(interaction, data)) {
@@ -233,13 +284,88 @@ async function openModal(interaction) {
     return;
   }
 
+  const points = readRules();
+  const cardId = interaction.message?.id || '';
+
+  if (!points.length) {
+    await interaction.reply({
+      content: 'Список правил пуст — заполни раздел «ПРАВИЛА» в навигации.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  const select = new StringSelectMenuBuilder()
+    .setCustomId(`predpoint:${cardId}`)
+    .setPlaceholder(String(data.modal?.pointLabel || FALLBACK.modal.pointLabel).slice(0, 150))
+    .addOptions(
+      points.slice(0, OPTIONS_PER_SELECT).map((point) => ({
+        label: point.label.slice(0, 100),
+        value: point.value,
+      }))
+    );
+
+  await interaction.reply({
+    components: [new ActionRowBuilder().addComponents(select)],
+    flags: MessageFlags.Ephemeral,
+  });
+}
+
+// Выбрали пункт (1.0, 1.1, …) — показываем правила этого пункта
+async function pickPoint(interaction) {
+  const data = read();
+  const cardId = interaction.customId.slice('predpoint:'.length);
+  const pointValue = interaction.values?.[0] || '';
+  const point = readRules().find((item) => item.value === pointValue);
+
+  if (!point) {
+    await interaction.reply({
+      content: 'Список правил обновился, нажми «➕» ещё раз.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  const select = new StringSelectMenuBuilder()
+    .setCustomId(`predrule:${cardId};${point.value}`)
+    .setPlaceholder(String(data.modal?.ruleLabel || FALLBACK.modal.ruleLabel).slice(0, 150))
+    .addOptions(
+      point.rules.slice(0, OPTIONS_PER_SELECT).map((rule) => ({
+        label: `${rule.number} │ ${rule.text}`.slice(0, 100),
+        value: rule.value,
+      }))
+    );
+
+  await interaction.update({
+    components: [new ActionRowBuilder().addComponents(select)],
+  });
+}
+
+// Выбрали правило — открываем окно с участником, кол-вом и актом
+async function pickRule(interaction) {
+  const data = read();
+  const parts = interaction.customId.split(';');
+  const cardId = parts[0].slice('predrule:'.length);
+  const pointValue = parts[1] || '';
+  const ruleValue = interaction.values?.[0] || '';
+
+  const point = readRules().find((item) => item.value === pointValue);
+  const rule = point?.rules.find((item) => item.value === ruleValue);
+
+  if (!point || !rule) {
+    await interaction.reply({
+      content: 'Список правил обновился, нажми «➕» ещё раз.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
   const modalData = data.modal || {};
   const label = (key) => String(modalData[key] || FALLBACK.modal[key]).slice(0, 45);
-  // id сообщения с «➕» переносим в окно, чтобы после отправки ответить именно на него
-  const sourceId = interaction.message?.id || '';
 
   const modal = new ModalBuilder()
-    .setCustomId(`predmodal:${sourceId}`)
+    // id карточки, пункт и правило переносим в окно, чтобы не потерять их
+    .setCustomId(`predmodal:${cardId};${point.value};${rule.number}`)
     .setTitle(label('title'));
 
   modal.addComponents(
@@ -251,8 +377,6 @@ async function openModal(interaction) {
           .setMinValues(1)
           .setMaxValues(1)
       ),
-    textField('pred_chapter', label('chapterLabel')),
-    textField('pred_point', label('pointLabel')),
     numberSelect('pred_count', label('countLabel'), ['1', '2', '3']),
     numberSelect('pred_act', label('actLabel'), ['1', '2'])
   );
@@ -299,15 +423,29 @@ async function submitPred(interaction) {
     return;
   }
 
+  // id окна: predmodal:<карточка>;<пункт>;<правило>
+  const parts = String(interaction.customId || '').split(';');
+  const cardId = parts[0].startsWith('predmodal:') ? parts[0].slice('predmodal:'.length) : '';
+  const pointValue = parts[1] || '';
+  const ruleValue = parts[2] || '';
+
+  const point = readRules().find((item) => item.value === pointValue);
+  const rule = point?.rules.find((item) => item.value === ruleValue);
+
+  if (!point || !rule) {
+    await interaction.reply({
+      content: 'Не нашёл выбранное правило — открой окно заново через «➕».',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
   let user = null;
   try {
     user = interaction.fields.getSelectedUsers('pred_member')?.first() ?? null;
   } catch {
     user = null;
   }
-
-  const chapter = interaction.fields.getTextInputValue('pred_chapter').trim();
-  const point = interaction.fields.getTextInputValue('pred_point').trim();
 
   let countRaw = '';
   let act = '';
@@ -330,14 +468,6 @@ async function submitPred(interaction) {
     return;
   }
 
-  if (!chapter || !point) {
-    await interaction.reply({
-      content: 'Заполни главу и пункт.',
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
-
   if (!['1', '2', '3'].includes(countRaw) || !['1', '2'].includes(act)) {
     await interaction.reply({
       content: 'Выбери кол-во предупреждений (1–3) и акт (1–2).',
@@ -348,10 +478,16 @@ async function submitPred(interaction) {
 
   const count = Number.parseInt(countRaw, 10);
 
-  // Сообщение с «➕» запоминаем до deferUpdate — потом interaction.message пустеет
-  const parts = String(interaction.customId || '').split(':');
-  const sourceId = parts[1] || '';
-  const sourceMessage = interaction.message ?? null;
+  // Сообщение с «➕» ищем по id из окна: после выбора пункта и правила
+  // interaction.message указывает на эфемерный список, а не на карточку
+  let source = null;
+  if (cardId) {
+    try {
+      source = await interaction.channel.messages.fetch(cardId);
+    } catch {
+      source = null;
+    }
+  }
 
   // Подтверждаем окно без «SlendyWing думает» — просто закрываем его
   let usedReply = false;
@@ -367,22 +503,14 @@ async function submitPred(interaction) {
       memberId: user.id,
       member: `<@${user.id}>`,
       moderator: interaction.user?.id ? `<@${interaction.user.id}>` : '—',
-      chapter,
-      point,
+      point: point.value,
+      rule: rule.number,
+      ruleText: rule.text,
       count: String(count),
       act,
     });
 
     // Публикуем ответом на сообщение с «➕» (как в проверке достижений)
-    let source = sourceMessage;
-    if (!source && sourceId) {
-      try {
-        source = await interaction.channel.messages.fetch(sourceId);
-      } catch {
-        source = null;
-      }
-    }
-
     if (source?.reply) {
       try {
         await source.reply(payload);
@@ -426,10 +554,13 @@ async function deletePost(interaction) {
 module.exports = {
   PRED_PATH,
   mainView,
-  openModal,
+  openPointMenu,
+  pickPoint,
+  pickRule,
   submitPred,
   deletePost,
   canModerate,
   deniedView,
   read,
+  readRules,
 };
