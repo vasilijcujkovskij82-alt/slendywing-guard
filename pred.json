@@ -13,8 +13,8 @@
   "modal": {
     "title": "Оформите",
     "memberLabel": "Участник",
-    "pointLabel": "Пункт",
-    "ruleLabel": "Правило",
+    "pointLabel": "Выбери пункт",
+    "ruleLabel": "Выбери правило",
     "countLabel": "Кол-во предупреждений за акт",
     "actLabel": "Акт"
   },
