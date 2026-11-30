@@ -44,8 +44,8 @@ const FALLBACK = {
   modal: {
     title: 'Выдача предупреждений',
     memberLabel: 'Участник',
-    pointLabel: 'Выбери пункт',
-    ruleLabel: 'Выбери правило',
+    pointLabel: 'Пункт',
+    ruleLabel: 'Правило',
     countLabel: 'Кол-во предупреждений за акт',
     actLabel: 'Акт',
   },
@@ -276,7 +276,29 @@ function numberSelect(customId, label, values) {
     .setStringSelectMenuComponent(select);
 }
 
-async function openPointMenu(interaction) {
+// Номера правил для списка в окне: 1…max. В описании — в каких пунктах есть.
+function ruleNumberOptions(points) {
+  const numbers = [
+    ...new Set(points.flatMap((point) => point.rules.map((rule) => Number(rule.number)))),
+  ]
+    .filter((number) => Number.isFinite(number) && number > 0)
+    .sort((a, b) => a - b)
+    .slice(0, OPTIONS_PER_SELECT);
+
+  return numbers.map((number) => {
+    const where = points
+      .filter((point) => point.rules.some((rule) => Number(rule.number) === number))
+      .map((point) => point.value);
+
+    return {
+      label: String(number),
+      description: `Пункты: ${where.join(', ')}`.slice(0, 100),
+      value: String(number),
+    };
+  });
+}
+
+async function openModal(interaction) {
   const data = read();
 
   if (!canModerate(interaction, data)) {
@@ -295,9 +317,13 @@ async function openPointMenu(interaction) {
     return;
   }
 
-  const select = new StringSelectMenuBuilder()
-    .setCustomId(`predpoint:${cardId}`)
-    .setPlaceholder(String(data.modal?.pointLabel || FALLBACK.modal.pointLabel).slice(0, 150))
+  const modalData = data.modal || {};
+  const label = (key) => String(modalData[key] || FALLBACK.modal[key]).slice(0, 45);
+
+  const pointSelect = new StringSelectMenuBuilder()
+    .setCustomId('pred_point')
+    .setMinValues(1)
+    .setMaxValues(1)
     .addOptions(
       points.slice(0, OPTIONS_PER_SELECT).map((point) => ({
         label: point.label.slice(0, 100),
@@ -305,67 +331,15 @@ async function openPointMenu(interaction) {
       }))
     );
 
-  await interaction.reply({
-    components: [new ActionRowBuilder().addComponents(select)],
-    flags: MessageFlags.Ephemeral,
-  });
-}
-
-// Выбрали пункт (1.0, 1.1, …) — показываем правила этого пункта
-async function pickPoint(interaction) {
-  const data = read();
-  const cardId = interaction.customId.slice('predpoint:'.length);
-  const pointValue = interaction.values?.[0] || '';
-  const point = readRules().find((item) => item.value === pointValue);
-
-  if (!point) {
-    await interaction.reply({
-      content: 'Список правил обновился, нажми «➕» ещё раз.',
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
-
-  const select = new StringSelectMenuBuilder()
-    .setCustomId(`predrule:${cardId};${point.value}`)
-    .setPlaceholder(String(data.modal?.ruleLabel || FALLBACK.modal.ruleLabel).slice(0, 150))
-    .addOptions(
-      point.rules.slice(0, OPTIONS_PER_SELECT).map((rule) => ({
-        label: `${rule.number} │ ${rule.text}`.slice(0, 100),
-        value: rule.value,
-      }))
-    );
-
-  await interaction.update({
-    components: [new ActionRowBuilder().addComponents(select)],
-  });
-}
-
-// Выбрали правило — открываем окно с участником, кол-вом и актом
-async function pickRule(interaction) {
-  const data = read();
-  const parts = interaction.customId.split(';');
-  const cardId = parts[0].slice('predrule:'.length);
-  const pointValue = parts[1] || '';
-  const ruleValue = interaction.values?.[0] || '';
-
-  const point = readRules().find((item) => item.value === pointValue);
-  const rule = point?.rules.find((item) => item.value === ruleValue);
-
-  if (!point || !rule) {
-    await interaction.reply({
-      content: 'Список правил обновился, нажми «➕» ещё раз.',
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
-
-  const modalData = data.modal || {};
-  const label = (key) => String(modalData[key] || FALLBACK.modal[key]).slice(0, 45);
+  const ruleSelect = new StringSelectMenuBuilder()
+    .setCustomId('pred_rule')
+    .setMinValues(1)
+    .setMaxValues(1)
+    .addOptions(ruleNumberOptions(points));
 
   const modal = new ModalBuilder()
-    // id карточки, пункт и правило переносим в окно, чтобы не потерять их
-    .setCustomId(`predmodal:${cardId};${point.value};${rule.number}`)
+    // id сообщения с «➕» переносим в окно, чтобы ответить именно на него
+    .setCustomId(`predmodal:${cardId}`)
     .setTitle(label('title'));
 
   modal.addComponents(
@@ -377,6 +351,12 @@ async function pickRule(interaction) {
           .setMinValues(1)
           .setMaxValues(1)
       ),
+    new LabelBuilder()
+      .setLabel(label('pointLabel'))
+      .setStringSelectMenuComponent(pointSelect),
+    new LabelBuilder()
+      .setLabel(label('ruleLabel'))
+      .setStringSelectMenuComponent(ruleSelect),
     numberSelect('pred_count', label('countLabel'), ['1', '2', '3']),
     numberSelect('pred_act', label('actLabel'), ['1', '2'])
   );
@@ -423,22 +403,9 @@ async function submitPred(interaction) {
     return;
   }
 
-  // id окна: predmodal:<карточка>;<пункт>;<правило>
-  const parts = String(interaction.customId || '').split(';');
-  const cardId = parts[0].startsWith('predmodal:') ? parts[0].slice('predmodal:'.length) : '';
-  const pointValue = parts[1] || '';
-  const ruleValue = parts[2] || '';
-
-  const point = readRules().find((item) => item.value === pointValue);
-  const rule = point?.rules.find((item) => item.value === ruleValue);
-
-  if (!point || !rule) {
-    await interaction.reply({
-      content: 'Не нашёл выбранное правило — открой окно заново через «➕».',
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
+  // id окна: predmodal:<карточка>
+  const customId = String(interaction.customId || '');
+  const cardId = customId.startsWith('predmodal:') ? customId.slice('predmodal:'.length) : '';
 
   let user = null;
   try {
@@ -447,22 +414,41 @@ async function submitPred(interaction) {
     user = null;
   }
 
-  let countRaw = '';
-  let act = '';
-  try {
-    countRaw = String(interaction.fields.getStringSelectValues('pred_count')?.[0] || '').trim();
-  } catch {
-    countRaw = '';
-  }
-  try {
-    act = String(interaction.fields.getStringSelectValues('pred_act')?.[0] || '').trim();
-  } catch {
-    act = '';
-  }
+  const selectValue = (id) => {
+    try {
+      return String(interaction.fields.getStringSelectValues(id)?.[0] || '').trim();
+    } catch {
+      return '';
+    }
+  };
+
+  const pointValue = selectValue('pred_point');
+  const ruleValue = selectValue('pred_rule');
+  const countRaw = selectValue('pred_count');
+  const act = selectValue('pred_act');
 
   if (!user) {
     await interaction.reply({
       content: 'Выбери участника.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  const point = readRules().find((item) => item.value === pointValue);
+  if (!point) {
+    await interaction.reply({
+      content: 'Выбери пункт из списка.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  const rule = point.rules.find((item) => item.value === ruleValue);
+  if (!rule) {
+    const available = point.rules.map((item) => item.number).join(', ');
+    await interaction.reply({
+      content: `В пункте ${point.value} нет правила ${ruleValue || '—'}. Доступны: ${available}.`,
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -554,9 +540,7 @@ async function deletePost(interaction) {
 module.exports = {
   PRED_PATH,
   mainView,
-  openPointMenu,
-  pickPoint,
-  pickRule,
+  openModal,
   submitPred,
   deletePost,
   canModerate,
