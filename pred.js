@@ -253,21 +253,24 @@ async function sendPunishmentDm(data, values) {
   return failed;
 }
 
-// Мут: «1ч», «30м», «1ч 30м», «1 час 30 минут». Максимум — 90 часов.
-const MAX_MUTE_HOURS = 90;
+// Мут: «1ч», «30м», «1ч 30м», «1 час 30 минут», «7 дней».
+// Максимум — 168 часов (7 дней).
+const MAX_MUTE_HOURS = 168;
 const MAX_MUTE_MS = MAX_MUTE_HOURS * 60 * 60 * 1000;
 
 function parseMute(value) {
   const text = String(value || '').trim().toLowerCase().replace(',', '.');
   if (!text) return null;
 
+  const days = text.match(/(\d+(?:\.\d+)?)\s*(?:д|день|дня|дней|d)/);
   const hours = text.match(/(\d+(?:\.\d+)?)\s*(?:ч|час|часа|часов|h)/);
   const minutes = text.match(/(\d+(?:\.\d+)?)\s*(?:м|мин|минута|минуты|минут|m)/);
-  if (!hours && !minutes) return Number.NaN;
+  if (!days && !hours && !minutes) return Number.NaN;
 
+  const d = days ? Number.parseFloat(days[1]) : 0;
   const h = hours ? Number.parseFloat(hours[1]) : 0;
   const m = minutes ? Number.parseFloat(minutes[1]) : 0;
-  const ms = Math.round((h * 60 + m) * 60 * 1000);
+  const ms = Math.round((((d * 24 + h) * 60) + m) * 60 * 1000);
   return ms > 0 ? ms : Number.NaN;
 }
 
@@ -480,7 +483,7 @@ async function pickRule(interaction) {
           .setStyle(TextInputStyle.Short)
           .setRequired(false)
           .setMaxLength(100)
-          .setPlaceholder('Например: 1ч 30м (максимум 90 часов)')
+          .setPlaceholder('Пример: 1ч 30м (максимум 168 часов, или-же 7 дней)')
       ),
     // Гулаг не обязателен: «Да» снимает роль участника и выдаёт роль нарушителя
     new LabelBuilder()
@@ -621,14 +624,14 @@ async function submitPred(interaction) {
   const muteMs = parseMute(mute);
   if (Number.isNaN(muteMs)) {
     await interaction.reply({
-      content: 'Мут не понял. Напиши так: 30м, 1ч, 1ч 30м. Максимум — 90 часов.',
+      content: 'Мут не понял. Напиши так: 30м, 1ч, 1ч 30м. Максимум — 168 часов (7 дней).',
       flags: MessageFlags.Ephemeral,
     });
     return;
   }
   if (muteMs !== null && muteMs > MAX_MUTE_MS) {
     await interaction.reply({
-      content: 'Максимальный мут — 90 часов.',
+      content: 'Максимальный мут — 168 часов (7 дней).',
       flags: MessageFlags.Ephemeral,
     });
     return;
