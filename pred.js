@@ -77,6 +77,20 @@ const FALLBACK = {
     buttonLabel: '𝄢🔒│Выпустить с гулага',
     releaseText: '## ༻ 🔓 │ Участник {member} был выпущен из гулага',
   },
+  // Размут: кнопка на публикации и текст после снятия тайм-аута
+  unmute: {
+    buttonLabel: '༻ 🤐 │ Размутить',
+    doneText: '## ༻ 🔈 │ Участник {member} был размучен',
+  },
+  // Окно подтверждения перед размутом и выпуском из гулага
+  confirm: {
+    title: '## ༻ ❓ │ Подтверждение',
+    unmuteText: 'Размутить {member}?',
+    gulagText: 'Выпустить {member} из гулага?',
+    okLabel: 'Подтвердить',
+    cancelLabel: 'Отмена',
+    cancelText: '## ༻ ❌ │ Действие отменено',
+  },
   // Личные сообщения участнику о наказании
   dm: {
     mute:
@@ -551,16 +565,91 @@ async function pickRule(interaction) {
   await interaction.showModal(modal);
 }
 
+function buttonLabel(value, fallback) {
+  return String(value || fallback).slice(0, 80) || fallback;
+}
+
 // Кнопка «Выпустить с гулага» — появляется на публикации, если участника посадили
 function releaseButton(data, memberId) {
-  const label =
-    String(data.gulag?.buttonLabel || FALLBACK.gulag.buttonLabel).slice(0, 80) ||
-    FALLBACK.gulag.buttonLabel;
-
   return new ButtonBuilder()
     .setCustomId(`predungulag:${memberId}`)
-    .setLabel(label)
+    .setLabel(buttonLabel(data.gulag?.buttonLabel, FALLBACK.gulag.buttonLabel))
     .setStyle(ButtonStyle.Secondary);
+}
+
+// Кнопка «Размутить» — на каждой публикации, мут теперь обязателен
+function unmuteButton(data, memberId) {
+  return new ButtonBuilder()
+    .setCustomId(`predunmute:${memberId}`)
+    .setLabel(buttonLabel(data.unmute?.buttonLabel, FALLBACK.unmute.buttonLabel))
+    .setStyle(ButtonStyle.Secondary);
+}
+
+// Окно подтверждения перед размутом и выпуском из гулага
+function confirmView(data, kind, memberId, messageId) {
+  const cfg = { ...FALLBACK.confirm, ...(data.confirm || {}) };
+  const text = fillTemplate(
+    kind === 'unmute' ? cfg.unmuteText : cfg.gulagText,
+    { member: `<@${memberId}>` }
+  );
+  const okId = kind === 'unmute' ? 'predunmuteok' : 'predungulagok';
+
+  return {
+    flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+    components: [
+      new ContainerBuilder()
+        .setAccentColor(DEFAULT_COLOR)
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            emojis.resolve(`${cfg.title}\n\n${text}`).slice(0, 2000)
+          )
+        )
+        .addActionRowComponents(
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setCustomId(`${okId}:${memberId};${messageId}`)
+              .setLabel(buttonLabel(cfg.okLabel, FALLBACK.confirm.okLabel))
+              .setStyle(ButtonStyle.Success),
+            new ButtonBuilder()
+              .setCustomId('predcancel')
+              .setLabel(buttonLabel(cfg.cancelLabel, FALLBACK.confirm.cancelLabel))
+              .setStyle(ButtonStyle.Secondary)
+          )
+        ),
+    ],
+  };
+}
+
+// id в кнопке: «<участник>;<id публикации>»
+function parseTarget(customId) {
+  const raw = String(customId).split(':')[1] || '';
+  const [memberId, messageId] = raw.split(';');
+  return { memberId, messageId };
+}
+
+// Убираем с публикации кнопку, по которой уже нажали
+async function removePublicationButton(interaction, messageId, customId) {
+  if (!messageId) return;
+
+  let message = null;
+  try {
+    message = await interaction.channel.messages.fetch(messageId);
+  } catch {
+    message = null;
+  }
+  if (!message) return;
+
+  const componentId = (component) => component.customId ?? component.data?.custom_id;
+  const rows = (message.components || [])
+    .map((row) => {
+      const kept = row.components
+        .filter((component) => componentId(component) !== customId)
+        .map((component) => ButtonBuilder.from(component));
+      return kept.length ? new ActionRowBuilder().addComponents(...kept) : null;
+    })
+    .filter(Boolean);
+
+  await message.edit({ components: rows }).catch(() => {});
 }
 
 // ---------------------------------------------------------------------------
@@ -585,7 +674,11 @@ function publicationView(interaction, values) {
   // Аватарка SW — миниатюра справа
   if (icon) embed.setThumbnail(icon);
 
-  const buttons = [createButton(data), deleteButton(data)];
+  const buttons = [
+    createButton(data),
+    deleteButton(data),
+    unmuteButton(data, values.memberId),
+  ];
   if (values.gulagApplied) buttons.push(releaseButton(data, values.memberId));
 
   return {
@@ -800,9 +893,9 @@ async function submitPred(interaction) {
 }
 
 // ---------------------------------------------------------------------------
-// «Выпустить с гулага» — возвращаем роль участника и снимаем роль нарушителя
+// «Размутить» и «Выпустить с гулага» — сначала подтверждение
 // ---------------------------------------------------------------------------
-async function releaseGulag(interaction) {
+async function showConfirm(interaction, kind) {
   const data = read();
 
   if (!canModerate(interaction, data)) {
@@ -810,8 +903,30 @@ async function releaseGulag(interaction) {
     return;
   }
 
-  const cfg = data.gulag || FALLBACK.gulag;
-  const memberId = String(interaction.customId).split(':')[1] || '';
+  const { memberId } = parseTarget(interaction.customId);
+  const messageId = interaction.message?.id || '';
+
+  await interaction.reply(confirmView(data, kind, memberId, messageId));
+}
+
+function askUnmute(interaction) {
+  return showConfirm(interaction, 'unmute');
+}
+
+function askReleaseGulag(interaction) {
+  return showConfirm(interaction, 'gulag');
+}
+
+// Подтвердили размут — снимаем тайм-аут и убираем кнопку с публикации
+async function unmuteMember(interaction) {
+  const data = read();
+
+  if (!canModerate(interaction, data)) {
+    await interaction.reply(deniedView(data));
+    return;
+  }
+
+  const { memberId, messageId } = parseTarget(interaction.customId);
 
   let target = null;
   if (interaction.guild) {
@@ -823,7 +938,50 @@ async function releaseGulag(interaction) {
   }
 
   if (!target) {
-    await interaction.reply(errorView(data, 'Участник не найден на сервере.'));
+    await interaction.reply(errorView(data));
+    return;
+  }
+
+  try {
+    await target.timeout(null, 'Размут по предупреждению');
+  } catch (err) {
+    console.log(`  [!] Не удалось размутить: ${err.message}`);
+    await interaction.reply(errorView(data));
+    return;
+  }
+
+  const done = fillTemplate(
+    data.unmute?.doneText || FALLBACK.unmute.doneText,
+    { member: `<@${memberId}>` }
+  );
+
+  await interaction.update(noticeView(done, RELEASE_COLOR));
+  await removePublicationButton(interaction, messageId, `predunmute:${memberId}`);
+}
+
+// Подтвердили выпуск — возвращаем роль участника и снимаем роль нарушителя
+async function releaseGulag(interaction) {
+  const data = read();
+
+  if (!canModerate(interaction, data)) {
+    await interaction.reply(deniedView(data));
+    return;
+  }
+
+  const cfg = data.gulag || FALLBACK.gulag;
+  const { memberId, messageId } = parseTarget(interaction.customId);
+
+  let target = null;
+  if (interaction.guild) {
+    try {
+      target = await interaction.guild.members.fetch(memberId);
+    } catch {
+      target = null;
+    }
+  }
+
+  if (!target) {
+    await interaction.reply(errorView(data));
     return;
   }
 
@@ -836,30 +994,18 @@ async function releaseGulag(interaction) {
     return;
   }
 
-  // Убираем кнопку «Выпустить с гулага» с публикации
-  const componentId = (component) => component.customId ?? component.data?.custom_id;
+  await interaction.update(releaseView(data, memberId));
+  await removePublicationButton(interaction, messageId, `predungulag:${memberId}`);
+}
 
-  const rows = (interaction.message?.components || [])
-    .map((row) => {
-      const kept = row.components
-        .filter((component) => componentId(component) !== interaction.customId)
-        .map((component) => ButtonBuilder.from(component));
-      return kept.length ? new ActionRowBuilder().addComponents(...kept) : null;
-    })
-    .filter(Boolean);
+// «Отмена» в окне подтверждения
+async function cancelConfirm(interaction) {
+  const data = read();
+  const cfg = { ...FALLBACK.confirm, ...(data.confirm || {}) };
 
-  try {
-    await interaction.update({ components: rows });
-  } catch {
-    await interaction.deferUpdate().catch(() => {});
-  }
-
-  await interaction
-    .followUp({
-      ...releaseView(data, memberId),
-      allowedMentions: { users: [] },
-    })
-    .catch(() => {});
+  await interaction.update(
+    noticeView(cfg.cancelText || FALLBACK.confirm.cancelText, DENIED_COLOR)
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -886,7 +1032,11 @@ module.exports = {
   pickPoint,
   pickRule,
   submitPred,
+  askUnmute,
+  unmuteMember,
+  askReleaseGulag,
   releaseGulag,
+  cancelConfirm,
   deletePost,
   canModerate,
   deniedView,

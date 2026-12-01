@@ -28,7 +28,20 @@
   "gulag": {
     "memberRoleId": "1294389779022221433",
     "violatorRoleId": "1563532837456584824",
-    "buttonLabel": "𝄢🔒│Выпустить с гулага"
+    "buttonLabel": "𝄢🔒│Выпустить с гулага",
+    "releaseText": "## ༻ 🔓 │ Участник {member} был выпущен из гулага"
+  },
+  "unmute": {
+    "buttonLabel": "༻ 🤐 │ Размутить",
+    "doneText": "## ༻ 🔈 │ Участник {member} был размучен"
+  },
+  "confirm": {
+    "title": "## ༻ ❓ │ Подтверждение",
+    "unmuteText": "Размутить {member}?",
+    "gulagText": "Выпустить {member} из гулага?",
+    "okLabel": "Подтвердить",
+    "cancelLabel": "Отмена",
+    "cancelText": "## ༻ ❌ │ Действие отменено"
   },
   "dm": {
     "mute": "# > ༻Вы были замучены на сервере SlendyWing:\n## - ༻ │Вы нарушили правило: *{ruleText}*\n## - ༻ │Были замучены модератором: {moderator}\n\n# - ༻ Ваш мут пройдёт через ||*{expires}*||",

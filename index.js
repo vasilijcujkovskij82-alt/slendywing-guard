@@ -578,12 +578,52 @@ client.on('interactionCreate', async (interaction) => {
       return;
     }
 
-    // predungulag:<id участника> — выпустить из гулага
+    // predunmute:<id участника> — спросить подтверждение размута
+    if (id.startsWith('predunmute:')) {
+      try {
+        await pred.askUnmute(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка подтверждения размута: ${err.message}`);
+      }
+      return;
+    }
+
+    // predunmuteok:<id участника>;<id публикации> — размутить
+    if (id.startsWith('predunmuteok:')) {
+      try {
+        await pred.unmuteMember(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка размута: ${err.message}`);
+      }
+      return;
+    }
+
+    // predungulag:<id участника> — спросить подтверждение выпуска из гулага
     if (id.startsWith('predungulag:')) {
+      try {
+        await pred.askReleaseGulag(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка подтверждения выпуска: ${err.message}`);
+      }
+      return;
+    }
+
+    // predungulagok:<id участника>;<id публикации> — выпустить из гулага
+    if (id.startsWith('predungulagok:')) {
       try {
         await pred.releaseGulag(interaction);
       } catch (err) {
         console.log(`  [!] Ошибка выпуска из гулага: ${err.message}`);
+      }
+      return;
+    }
+
+    // predcancel — отмена в окне подтверждения
+    if (id === 'predcancel') {
+      try {
+        await pred.cancelConfirm(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка отмены подтверждения: ${err.message}`);
       }
       return;
     }

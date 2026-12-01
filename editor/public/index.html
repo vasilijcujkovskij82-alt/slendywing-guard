@@ -507,6 +507,40 @@
     </div>
 
     <div class="card">
+      <h2>Размут и подтверждение</h2>
+      <div class="grid">
+        <div class="row"><label>Кнопка «Размутить»</label><input type="text" id="predUnmuteLabel" placeholder="༻ 🤐 │ Размутить"></div>
+        <div class="row"><label>Подпись «Подтвердить»</label><input type="text" id="predConfirmOk" placeholder="Подтвердить"></div>
+        <div class="row"><label>Подпись «Отмена»</label><input type="text" id="predConfirmCancel" placeholder="Отмена"></div>
+      </div>
+      <div class="row">
+        <label>Текст после размута</label>
+        <input type="text" id="predUnmuteDone" placeholder="## ༻ 🔈 │ Участник {member} был размучен">
+      </div>
+      <div class="row">
+        <label>Заголовок подтверждения</label>
+        <input type="text" id="predConfirmTitle" placeholder="## ༻ ❓ │ Подтверждение">
+      </div>
+      <div class="row">
+        <label>Вопрос при размуте</label>
+        <input type="text" id="predConfirmUnmute" placeholder="Размутить {member}?">
+      </div>
+      <div class="row">
+        <label>Вопрос при выпуске из гулага</label>
+        <input type="text" id="predConfirmGulag" placeholder="Выпустить {member} из гулага?">
+      </div>
+      <div class="row">
+        <label>Текст после отмены</label>
+        <input type="text" id="predConfirmCancelText" placeholder="## ༻ ❌ │ Действие отменено">
+      </div>
+      <div class="hint">
+        Кнопки «Размутить» и «Выпустить с гулага» сначала показывают окно подтверждения
+        только нажавшему модератору. <b>{member}</b> — упоминание участника.
+        Кнопки на публикации — до 80 символов, тексты — до 2000.
+      </div>
+    </div>
+
+    <div class="card">
       <h2>Сообщения</h2>
       <div class="row">
         <label>Текст при запрете действия</label>
@@ -2266,6 +2300,14 @@ function fillPredDom() {
     predModRoles: (predState.moderatorRoles || []).join(', '),
     predDeniedText: predState.deniedText || '',
     predReleaseText: predState.gulag?.releaseText || '',
+    predUnmuteLabel: predState.unmute?.buttonLabel || '',
+    predUnmuteDone: predState.unmute?.doneText || '',
+    predConfirmTitle: predState.confirm?.title || '',
+    predConfirmUnmute: predState.confirm?.unmuteText || '',
+    predConfirmGulag: predState.confirm?.gulagText || '',
+    predConfirmOk: predState.confirm?.okLabel || '',
+    predConfirmCancel: predState.confirm?.cancelLabel || '',
+    predConfirmCancelText: predState.confirm?.cancelText || '',
   };
 
   for (const [id, value] of Object.entries(values)) {
@@ -2321,6 +2363,14 @@ function bindPredFields() {
     predModRoles: (value) => { predState.moderatorRoles = parseIdList(value); },
     predDeniedText: (value) => { predState.deniedText = value; },
     predReleaseText: (value) => { predState.gulag = predState.gulag || {}; predState.gulag.releaseText = value; },
+    predUnmuteLabel: (value) => { predState.unmute = predState.unmute || {}; predState.unmute.buttonLabel = value; },
+    predUnmuteDone: (value) => { predState.unmute = predState.unmute || {}; predState.unmute.doneText = value; },
+    predConfirmTitle: (value) => { predState.confirm = predState.confirm || {}; predState.confirm.title = value; },
+    predConfirmUnmute: (value) => { predState.confirm = predState.confirm || {}; predState.confirm.unmuteText = value; },
+    predConfirmGulag: (value) => { predState.confirm = predState.confirm || {}; predState.confirm.gulagText = value; },
+    predConfirmOk: (value) => { predState.confirm = predState.confirm || {}; predState.confirm.okLabel = value; },
+    predConfirmCancel: (value) => { predState.confirm = predState.confirm || {}; predState.confirm.cancelLabel = value; },
+    predConfirmCancelText: (value) => { predState.confirm = predState.confirm || {}; predState.confirm.cancelText = value; },
   };
 
   for (const [id, apply] of Object.entries(fields)) {
