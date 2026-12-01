@@ -64,9 +64,10 @@ const FALLBACK = {
       '𝄢│ Участник: **{member}**\n' +
       '𝄢│ Пункт: **{point}**\n' +
       '𝄢│ Правило: **{rule}**\n' +
-      '𝄢│ Кол-во предупреждений: **{count} /3**\n' +
+      '𝄢│ Кол-во предупреждений: **{count}/3**\n' +
       '𝄢│ АКТ: **{act}**\n' +
-      '𝄢│ Гулаг: **{gulag}**',
+      '𝄢│ Тайм-аут: **{mute}**\n' +
+      '𝄢│ Посадили в гулаг: {gulag}',
   },
   // Гулаг: снимаем роль участника и выдаём роль нарушителя.
   // Кнопка «Выпустить с гулага» возвращает роли обратно.
@@ -275,6 +276,29 @@ function parseMute(value) {
   const m = minutes ? Number.parseFloat(minutes[1]) : 0;
   const ms = Math.round((((d * 24 + h) * 60) + m) * 60 * 1000);
   return ms > 0 ? ms : Number.NaN;
+}
+
+// «1ч 30м» → «1 час 30 минут» — так мут показывается в таблице
+function formatMuteDuration(ms) {
+  const totalMinutes = Math.max(0, Math.round(Number(ms || 0) / 60000));
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+
+  const plural = (n, one, few, many) => {
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) return one;
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+    return many;
+  };
+
+  const parts = [];
+  if (days) parts.push(`${days} ${plural(days, 'день', 'дня', 'дней')}`);
+  if (hours) parts.push(`${hours} ${plural(hours, 'час', 'часа', 'часов')}`);
+  if (minutes) parts.push(`${minutes} ${plural(minutes, 'минута', 'минуты', 'минут')}`);
+
+  return parts.join(' ') || '0 минут';
 }
 
 // Выдавать предупреждения могут администраторы по правам, владелец сервера
@@ -499,14 +523,14 @@ async function pickRule(interaction) {
       ),
     numberSelect('pred_count', label('countLabel'), ['1', '2', '3']),
     numberSelect('pred_act', label('actLabel'), ['1', '2']),
-    // Мут не обязателен: просто записываем длительность в таблицу
+    // Мут обязателен: без него предупреждение не выдаётся
     new LabelBuilder()
       .setLabel(label('muteLabel'))
       .setTextInputComponent(
         new TextInputBuilder()
           .setCustomId('pred_mute')
           .setStyle(TextInputStyle.Short)
-          .setRequired(false)
+          .setRequired(true)
           .setMaxLength(100)
           .setPlaceholder('Пример: 1ч 30м (максимум 168 часов, или-же 7 дней)')
       ),
@@ -640,8 +664,14 @@ async function submitPred(interaction) {
 
   const count = Number.parseInt(countRaw, 10);
 
-  // Мут: «1ч», «30м», «1ч 30м». Пустое поле — без мута.
+  // Мут обязателен: «1ч», «30м», «1ч 30м», «7 дней».
   const muteMs = parseMute(mute);
+  if (muteMs === null) {
+    await interaction.reply(
+      errorView(data, 'Укажи мут — без него предупреждение не выдаётся.')
+    );
+    return;
+  }
   if (Number.isNaN(muteMs)) {
     await interaction.reply(
       errorView(
@@ -730,6 +760,7 @@ async function submitPred(interaction) {
       ruleText: rule.text,
       count: String(count),
       act,
+      mute: formatMuteDuration(muteMs),
       gulag: gulag ? 'Да' : 'Нет',
       gulagApplied: gulag,
     });
