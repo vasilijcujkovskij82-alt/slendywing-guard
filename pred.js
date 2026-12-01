@@ -534,7 +534,8 @@ async function pickRule(interaction) {
           .setMaxLength(100)
           .setPlaceholder('Пример: 1ч 30м (максимум 168 часов, или-же 7 дней)')
       ),
-    // Гулаг не обязателен: «Да» снимает роль участника и выдаёт роль нарушителя
+    // Гулаг не обязателен: «Да» снимает роль участника и выдаёт роль нарушителя.
+    // Без выбора — не сажаем, поэтому вариант «Нет» не нужен.
     new LabelBuilder()
       .setLabel(label('gulagLabel'))
       .setStringSelectMenuComponent(
@@ -543,10 +544,7 @@ async function pickRule(interaction) {
           .setMinValues(0)
           .setMaxValues(1)
           .setRequired(false)
-          .addOptions(
-            { label: 'Да', value: 'yes' },
-            { label: 'Нет', value: 'no' }
-          )
+          .addOptions({ label: 'Да', value: 'yes' })
       )
   );
 
@@ -710,9 +708,7 @@ async function submitPred(interaction) {
       await target.timeout(muteMs, 'Предупреждение: мут');
     } catch (err) {
       console.log(`  [!] Не удалось выдать мут: ${err.message}`);
-      await interaction.reply(
-        errorView(data, `Не удалось выдать мут: ${err.message}`)
-      );
+      await interaction.reply(errorView(data));
       return;
     }
   }
@@ -723,9 +719,7 @@ async function submitPred(interaction) {
       await target.roles.add(cfg.violatorRoleId, 'Гулаг: выдача предупреждения');
     } catch (err) {
       console.log(`  [!] Не удалось посадить в гулаг: ${err.message}`);
-      await interaction.reply(
-        errorView(data, `Не удалось посадить в гулаг: ${err.message}`)
-      );
+      await interaction.reply(errorView(data));
       return;
     }
   }
@@ -801,9 +795,7 @@ async function submitPred(interaction) {
     }
   } catch (err) {
     console.log(`  [!] Не удалось опубликовать предупреждение: ${err.message}`);
-    await interaction
-      .followUp(errorView(data, `Не удалось опубликовать: ${err.message}`))
-      .catch(() => {});
+    await interaction.followUp(errorView(data)).catch(() => {});
   }
 }
 
@@ -840,9 +832,7 @@ async function releaseGulag(interaction) {
     await target.roles.add(cfg.memberRoleId, 'Освобождение из гулага');
   } catch (err) {
     console.log(`  [!] Не удалось выпустить из гулага: ${err.message}`);
-    await interaction.reply(
-      errorView(data, `Не удалось выпустить из гулага: ${err.message}`)
-    );
+    await interaction.reply(errorView(data));
     return;
   }
 
