@@ -37,6 +37,8 @@ const PRED_PATH = path.join(__dirname, 'pred.json');
 const DEFAULT_COLOR = 0x262b64;
 // Цвет рамки отказа в действии: 134 53 53
 const DENIED_COLOR = 0x863535;
+// Цвет рамки выпуска из гулага: 38 50 100
+const RELEASE_COLOR = 0x263264;
 
 const FALLBACK = {
   color: '38 43 100',
@@ -72,6 +74,7 @@ const FALLBACK = {
     memberRoleId: '1294389779022221433',
     violatorRoleId: '1563532837456584824',
     buttonLabel: '𝄢🔒│Выпустить с гулага',
+    releaseText: '## ༻ 🔓 │ Участник {member} был выпущен из гулага',
   },
   // Личные сообщения участнику о наказании
   dm: {
@@ -289,6 +292,22 @@ function canModerate(interaction, data) {
   );
 }
 
+// Короткое сообщение в рамке — для отказов, ошибок и выпуска из гулага
+function noticeView(text, color) {
+  const content = emojis.resolve(String(text || '')).trim().slice(0, 2000);
+
+  return {
+    flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+    components: [
+      new ContainerBuilder()
+        .setAccentColor(color)
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(content)
+        ),
+    ],
+  };
+}
+
 // «Действие невозможно» — в рамке, чтобы отказ выглядел аккуратно
 function deniedView(data) {
   const text = emojis
@@ -296,16 +315,22 @@ function deniedView(data) {
     .trim()
     .slice(0, 2000);
 
-  return {
-    flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
-    components: [
-      new ContainerBuilder()
-        .setAccentColor(DENIED_COLOR)
-        .addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(text || FALLBACK.deniedText)
-        ),
-    ],
-  };
+  return noticeView(text || FALLBACK.deniedText, DENIED_COLOR);
+}
+
+// Ошибка: заголовок «Действие невозможно» + причина
+function errorView(data, reason) {
+  const title = String(data.deniedText || FALLBACK.deniedText).trim();
+  const text = reason ? `${title}\n\n${reason}` : title;
+  return noticeView(text, DENIED_COLOR);
+}
+
+// Выпуск из гулага: та же рамка, но с синим акцентом
+function releaseView(data, memberId) {
+  const template =
+    data.gulag?.releaseText || FALLBACK.gulag.releaseText;
+  const text = fillTemplate(template, { member: `<@${memberId}>` });
+  return noticeView(text, RELEASE_COLOR);
 }
 
 function createButton(data) {
@@ -592,10 +617,7 @@ async function submitPred(interaction) {
   const gulag = selectValue('pred_gulag') === 'yes';
 
   if (!user) {
-    await interaction.reply({
-      content: 'Выбери участника.',
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply(errorView(data, 'Выбери участника.'));
     return;
   }
 
@@ -603,18 +625,16 @@ async function submitPred(interaction) {
   const rule = point && Number.isInteger(ruleIndex) ? point.rules[ruleIndex] : null;
 
   if (!point || !rule) {
-    await interaction.reply({
-      content: 'Список правил обновился, нажми «➕» ещё раз.',
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply(
+      errorView(data, 'Список правил обновился, нажми «➕» ещё раз.')
+    );
     return;
   }
 
   if (!['1', '2', '3'].includes(countRaw) || !['1', '2'].includes(act)) {
-    await interaction.reply({
-      content: 'Выбери кол-во предупреждений (1–3) и акт (1–2).',
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply(
+      errorView(data, 'Выбери кол-во предупреждений (1–3) и акт (1–2).')
+    );
     return;
   }
 
@@ -623,17 +643,16 @@ async function submitPred(interaction) {
   // Мут: «1ч», «30м», «1ч 30м». Пустое поле — без мута.
   const muteMs = parseMute(mute);
   if (Number.isNaN(muteMs)) {
-    await interaction.reply({
-      content: 'Мут не понял. Напиши так: 30м, 1ч, 1ч 30м. Максимум — 168 часов (7 дней).',
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply(
+      errorView(
+        data,
+        'Мут не понял. Напиши так: 30м, 1ч, 1ч 30м. Максимум — 168 часов (7 дней).'
+      )
+    );
     return;
   }
   if (muteMs !== null && muteMs > MAX_MUTE_MS) {
-    await interaction.reply({
-      content: 'Максимальный мут — 168 часов (7 дней).',
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply(errorView(data, 'Максимальный мут — 168 часов (7 дней).'));
     return;
   }
 
@@ -650,10 +669,9 @@ async function submitPred(interaction) {
   }
 
   if ((gulag || muteMs !== null) && !target) {
-    await interaction.reply({
-      content: 'Не нашёл участника на сервере — наказание не выдано.',
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply(
+      errorView(data, 'Не нашёл участника на сервере — наказание не выдано.')
+    );
     return;
   }
 
@@ -662,10 +680,9 @@ async function submitPred(interaction) {
       await target.timeout(muteMs, 'Предупреждение: мут');
     } catch (err) {
       console.log(`  [!] Не удалось выдать мут: ${err.message}`);
-      await interaction.reply({
-        content: `Не удалось выдать мут: ${err.message}`,
-        flags: MessageFlags.Ephemeral,
-      });
+      await interaction.reply(
+        errorView(data, `Не удалось выдать мут: ${err.message}`)
+      );
       return;
     }
   }
@@ -676,10 +693,9 @@ async function submitPred(interaction) {
       await target.roles.add(cfg.violatorRoleId, 'Гулаг: выдача предупреждения');
     } catch (err) {
       console.log(`  [!] Не удалось посадить в гулаг: ${err.message}`);
-      await interaction.reply({
-        content: `Не удалось посадить в гулаг: ${err.message}`,
-        flags: MessageFlags.Ephemeral,
-      });
+      await interaction.reply(
+        errorView(data, `Не удалось посадить в гулаг: ${err.message}`)
+      );
       return;
     }
   }
@@ -744,20 +760,18 @@ async function submitPred(interaction) {
 
     if (dmFailed) {
       await interaction
-        .followUp({
-          content:
-            'Не удалось отправить ЛС участнику — возможно, у него закрыты личные сообщения.',
-          flags: MessageFlags.Ephemeral,
-        })
+        .followUp(
+          errorView(
+            data,
+            'Не удалось отправить ЛС участнику — возможно, у него закрыты личные сообщения.'
+          )
+        )
         .catch(() => {});
     }
   } catch (err) {
     console.log(`  [!] Не удалось опубликовать предупреждение: ${err.message}`);
     await interaction
-      .followUp({
-        content: `Не удалось опубликовать: ${err.message}`,
-        flags: MessageFlags.Ephemeral,
-      })
+      .followUp(errorView(data, `Не удалось опубликовать: ${err.message}`))
       .catch(() => {});
   }
 }
@@ -786,10 +800,7 @@ async function releaseGulag(interaction) {
   }
 
   if (!target) {
-    await interaction.reply({
-      content: 'Участник не найден на сервере.',
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply(errorView(data, 'Участник не найден на сервере.'));
     return;
   }
 
@@ -798,10 +809,9 @@ async function releaseGulag(interaction) {
     await target.roles.add(cfg.memberRoleId, 'Освобождение из гулага');
   } catch (err) {
     console.log(`  [!] Не удалось выпустить из гулага: ${err.message}`);
-    await interaction.reply({
-      content: `Не удалось выпустить из гулага: ${err.message}`,
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply(
+      errorView(data, `Не удалось выпустить из гулага: ${err.message}`)
+    );
     return;
   }
 
@@ -825,8 +835,7 @@ async function releaseGulag(interaction) {
 
   await interaction
     .followUp({
-      content: `Участник <@${memberId}> выпущен из гулага.`,
-      flags: MessageFlags.Ephemeral,
+      ...releaseView(data, memberId),
       allowedMentions: { users: [] },
     })
     .catch(() => {});

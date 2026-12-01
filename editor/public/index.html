@@ -511,6 +511,14 @@
         <label>Текст при запрете действия</label>
         <input type="text" id="predDeniedText" placeholder="## ༻ ❌ │ Действие невозможно">
       </div>
+      <div class="row">
+        <label>Текст при выпуске из гулага</label>
+        <input type="text" id="predReleaseText" placeholder="## ༻ 🔓 │ Участник {member} был выпущен из гулага">
+      </div>
+      <div class="hint">
+        Ошибки показываются в такой же рамке, как «Действие невозможно», с причиной ниже заголовка.
+        В тексте выпуска <b>{member}</b> — упоминание участника.
+      </div>
     </div>
   </div>
 
@@ -2256,6 +2264,7 @@ function fillPredDom() {
     predDmGulag: predState.dm?.gulag || '',
     predModRoles: (predState.moderatorRoles || []).join(', '),
     predDeniedText: predState.deniedText || '',
+    predReleaseText: predState.gulag?.releaseText || '',
   };
 
   for (const [id, value] of Object.entries(values)) {
@@ -2310,6 +2319,7 @@ function bindPredFields() {
     predDmGulag: (value) => { predState.dm = predState.dm || {}; predState.dm.gulag = value; },
     predModRoles: (value) => { predState.moderatorRoles = parseIdList(value); },
     predDeniedText: (value) => { predState.deniedText = value; },
+    predReleaseText: (value) => { predState.gulag = predState.gulag || {}; predState.gulag.releaseText = value; },
   };
 
   for (const [id, apply] of Object.entries(fields)) {
@@ -2346,6 +2356,10 @@ async function savePred() {
   }
   if ((predState.modal?.title || '').length > 45) {
     setStatus('Заголовок окна больше 45 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((predState.gulag?.releaseText || '').length > 2000) {
+    setStatus('Текст выпуска из гулага больше 2000 символов — Discord не примет.', 'err');
     return;
   }
 

@@ -633,6 +633,22 @@ const server = http.createServer((req, res) => {
         );
       }
 
+      if ((data.gulag?.releaseText || '').length > 2000) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'Текст выпуска из гулага больше 2000 символов — Discord не примет.' })
+        );
+      }
+
+      if ((data.deniedText || '').length > 2000) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'Текст при запрете действия больше 2000 символов — Discord не примет.' })
+        );
+      }
+
       if ((data.modal?.title || '').length > 45) {
         return send(
           res,
