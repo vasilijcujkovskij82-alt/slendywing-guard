@@ -116,8 +116,6 @@ const FALLBACK = {
     unmuteText: 'Размутить {member}?',
     gulagText: 'Выпустить {member} из гулага?',
     okLabel: '༻ ✅ │ Подтвердить',
-    cancelLabel: '༻ ❌ │ Отмена',
-    cancelText: '## ༻ ❌ │ Действие отменено',
   },
   // Личные сообщения участнику о наказании
   dm: {
@@ -670,11 +668,7 @@ function confirmView(data, kind, memberId, messageId) {
             new ButtonBuilder()
               .setCustomId(`${okId}:${memberId};${messageId}`)
               .setLabel(buttonLabel(cfg.okLabel, FALLBACK.confirm.okLabel))
-              .setStyle(ButtonStyle.Success),
-            new ButtonBuilder()
-              .setCustomId('predcancel')
-              .setLabel(buttonLabel(cfg.cancelLabel, FALLBACK.confirm.cancelLabel))
-              .setStyle(ButtonStyle.Danger)
+              .setStyle(ButtonStyle.Secondary)
           )
         ),
     ],
@@ -1043,16 +1037,6 @@ async function releaseGulag(interaction) {
   await removePublicationButton(interaction, messageId, `predungulag:${memberId}`);
 }
 
-// «Отмена» в окне подтверждения
-async function cancelConfirm(interaction) {
-  const data = read();
-  const cfg = { ...FALLBACK.confirm, ...(data.confirm || {}) };
-
-  await interaction.update(
-    noticeView(cfg.cancelText || FALLBACK.confirm.cancelText, deniedColor(data))
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Удаление предупреждения
 // ---------------------------------------------------------------------------
@@ -1081,7 +1065,6 @@ module.exports = {
   unmuteMember,
   askReleaseGulag,
   releaseGulag,
-  cancelConfirm,
   deletePost,
   canModerate,
   deniedView,

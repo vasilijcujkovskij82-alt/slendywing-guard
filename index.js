@@ -618,16 +618,6 @@ client.on('interactionCreate', async (interaction) => {
       return;
     }
 
-    // predcancel — отмена в окне подтверждения
-    if (id === 'predcancel') {
-      try {
-        await pred.cancelConfirm(interaction);
-      } catch (err) {
-        console.log(`  [!] Ошибка отмены подтверждения: ${err.message}`);
-      }
-      return;
-    }
-
     // games:* — каталог игр
     if (id.startsWith('games:')) {
       try {
