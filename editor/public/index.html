@@ -452,11 +452,29 @@
         Пункт и правило берутся из раздела «ПРАВИЛА» в навигации: сначала выбирается пункт (1.0, 1.1 …),
         затем правило этого пункта — с номером и полным текстом, как в проверке достижений.
         «Кол-во предупреждений за акт» — список 1 / 2 / 3, «Акт» — список 1 / 2.
-        «Выдача мута» — обязательное поле, формат 1ч / 30м / 1ч 30м, максимум 168 часов (7 дней),
-        «Посадить в гулаг?» — только «Да» (необязательно): без выбора участника не сажаем.
-        Гулаг снимает роль участника (1294389779022221433), выдаёт роль нарушителя (1563532837456584824)
-        и добавляет на публикацию кнопку «𝄢🔒│Выпустить с гулага».
+        «Выдача мута» — обязательное поле (формат и максимум — в карточке «Мут»),
+        «Посадить в гулаг?» — необязательный список «Да».
+        Гулаг снимает роль участника, выдаёт роль нарушителя и добавляет на публикацию
+        кнопку «𝄢🔒│Выпустить с гулага» (роли — в карточке «Гулаг»).
         Подписи полей и заголовок окна — до 45 символов.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Мут</h2>
+      <div class="grid">
+        <div class="row">
+          <label>Максимум мута, часов</label>
+          <input type="number" id="predMuteMax" min="1" max="672" placeholder="168">
+        </div>
+      </div>
+      <div class="row">
+        <label>Подсказка в поле «Выдача мута»</label>
+        <input type="text" id="predMutePlaceholder" placeholder="Пример: 1ч 30м (максимум {max} часов, или-же 7 дней)">
+      </div>
+      <div class="hint">
+        Поддерживаются форматы: <b>30м</b>, <b>1ч</b>, <b>1ч 30м</b>, <b>1 час 30 минут</b>, <b>7 дней</b>.
+        В подсказке <b>{max}</b> подставляется максимум из поля выше.
       </div>
     </div>
 
@@ -541,19 +559,58 @@
     </div>
 
     <div class="card">
+      <h2>Гулаг</h2>
+      <div class="grid">
+        <div class="row"><label>Роль участника (ID)</label><input type="text" id="predGulagMemberRole" placeholder="1294389779022221433"></div>
+        <div class="row"><label>Роль нарушителя (ID)</label><input type="text" id="predGulagViolatorRole" placeholder="1563532837456584824"></div>
+        <div class="row"><label>Пункт списка в окне</label><input type="text" id="predGulagOption" placeholder="Да"></div>
+        <div class="row"><label>Кнопка «Выпустить с гулага»</label><input type="text" id="predGulagButton" placeholder="𝄢🔒│Выпустить с гулага"></div>
+        <div class="row"><label>В таблице при посадке</label><input type="text" id="predGulagYes" placeholder="Да"></div>
+        <div class="row"><label>В таблице без посадки</label><input type="text" id="predGulagNo" placeholder="Нет"></div>
+      </div>
+      <div class="row">
+        <label>Текст после выпуска из гулага</label>
+        <input type="text" id="predReleaseText" placeholder="## ༻ 🔓 │ Участник {member} был выпущен из гулага">
+      </div>
+      <div class="hint">
+        Роли должны быть ниже роли бота. <b>{member}</b> — упоминание участника.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Цвета рамок</h2>
+      <div class="grid">
+        <div class="row"><label>Отказ / ошибка</label><input type="text" id="predColorDenied" placeholder="134 53 53"></div>
+        <div class="row"><label>Выпуск и размут</label><input type="text" id="predColorRelease" placeholder="38 50 100"></div>
+        <div class="row"><label>Подтверждение</label><input type="text" id="predColorConfirm" placeholder="38 43 100"></div>
+      </div>
+      <div class="hint">Формат: <b>38 50 100</b> или <b>#263264</b>.</div>
+    </div>
+
+    <div class="card">
+      <h2>Ошибки и подсказки</h2>
+      <div class="row"><label>Нет участника</label><input type="text" id="predErrNoMember"></div>
+      <div class="row"><label>Нет кол-ва или акта</label><input type="text" id="predErrBadCountAct"></div>
+      <div class="row"><label>Мут не указан</label><input type="text" id="predErrMuteRequired"></div>
+      <div class="row"><label>Мут не понят</label><input type="text" id="predErrMuteFormat"></div>
+      <div class="row"><label>Мут больше максимума</label><input type="text" id="predErrMuteTooLong"></div>
+      <div class="row"><label>Участник не найден</label><input type="text" id="predErrNoTarget"></div>
+      <div class="row"><label>Список правил обновился</label><input type="text" id="predErrRulesUpdated"></div>
+      <div class="row"><label>Список правил пуст</label><input type="text" id="predErrListEmpty"></div>
+      <div class="row"><label>Не удалось отправить ЛС</label><input type="text" id="predErrDmFailed"></div>
+      <div class="hint">
+        В текстах про мут <b>{max}</b> — максимум часов из карточки «Мут».
+        Ошибки показываются в рамке «Действие невозможно».
+      </div>
+    </div>
+
+    <div class="card">
       <h2>Сообщения</h2>
       <div class="row">
         <label>Текст при запрете действия</label>
         <input type="text" id="predDeniedText" placeholder="## ༻ ❌ │ Действие невозможно">
       </div>
-      <div class="row">
-        <label>Текст при выпуске из гулага</label>
-        <input type="text" id="predReleaseText" placeholder="## ༻ 🔓 │ Участник {member} был выпущен из гулага">
-      </div>
-      <div class="hint">
-        Ошибки показываются в такой же рамке, как «Действие невозможно», с причиной ниже заголовка.
-        В тексте выпуска <b>{member}</b> — упоминание участника.
-      </div>
+      <div class="hint">Показывается, когда у модератора нет прав.</div>
     </div>
   </div>
 
@@ -2300,6 +2357,26 @@ function fillPredDom() {
     predModRoles: (predState.moderatorRoles || []).join(', '),
     predDeniedText: predState.deniedText || '',
     predReleaseText: predState.gulag?.releaseText || '',
+    predMuteMax: predState.mute?.maxHours ?? '',
+    predMutePlaceholder: predState.mute?.placeholder || '',
+    predGulagMemberRole: predState.gulag?.memberRoleId || '',
+    predGulagViolatorRole: predState.gulag?.violatorRoleId || '',
+    predGulagOption: predState.gulag?.optionLabel || '',
+    predGulagButton: predState.gulag?.buttonLabel || '',
+    predGulagYes: predState.gulag?.yesText || '',
+    predGulagNo: predState.gulag?.noText || '',
+    predColorDenied: predState.colors?.denied || '',
+    predColorRelease: predState.colors?.release || '',
+    predColorConfirm: predState.colors?.confirm || '',
+    predErrNoMember: predState.errors?.noMember || '',
+    predErrBadCountAct: predState.errors?.badCountAct || '',
+    predErrMuteRequired: predState.errors?.muteRequired || '',
+    predErrMuteFormat: predState.errors?.muteFormat || '',
+    predErrMuteTooLong: predState.errors?.muteTooLong || '',
+    predErrNoTarget: predState.errors?.noTarget || '',
+    predErrRulesUpdated: predState.errors?.rulesUpdated || '',
+    predErrListEmpty: predState.errors?.listEmpty || '',
+    predErrDmFailed: predState.errors?.dmFailed || '',
     predUnmuteLabel: predState.unmute?.buttonLabel || '',
     predUnmuteDone: predState.unmute?.doneText || '',
     predConfirmTitle: predState.confirm?.title || '',
@@ -2363,6 +2440,30 @@ function bindPredFields() {
     predModRoles: (value) => { predState.moderatorRoles = parseIdList(value); },
     predDeniedText: (value) => { predState.deniedText = value; },
     predReleaseText: (value) => { predState.gulag = predState.gulag || {}; predState.gulag.releaseText = value; },
+    predMuteMax: (value) => {
+      predState.mute = predState.mute || {};
+      const hours = Number.parseInt(value, 10);
+      predState.mute.maxHours = Number.isFinite(hours) && hours > 0 ? hours : 168;
+    },
+    predMutePlaceholder: (value) => { predState.mute = predState.mute || {}; predState.mute.placeholder = value; },
+    predGulagMemberRole: (value) => { predState.gulag = predState.gulag || {}; predState.gulag.memberRoleId = value.trim(); },
+    predGulagViolatorRole: (value) => { predState.gulag = predState.gulag || {}; predState.gulag.violatorRoleId = value.trim(); },
+    predGulagOption: (value) => { predState.gulag = predState.gulag || {}; predState.gulag.optionLabel = value; },
+    predGulagButton: (value) => { predState.gulag = predState.gulag || {}; predState.gulag.buttonLabel = value; },
+    predGulagYes: (value) => { predState.gulag = predState.gulag || {}; predState.gulag.yesText = value; },
+    predGulagNo: (value) => { predState.gulag = predState.gulag || {}; predState.gulag.noText = value; },
+    predColorDenied: (value) => { predState.colors = predState.colors || {}; predState.colors.denied = value.trim(); },
+    predColorRelease: (value) => { predState.colors = predState.colors || {}; predState.colors.release = value.trim(); },
+    predColorConfirm: (value) => { predState.colors = predState.colors || {}; predState.colors.confirm = value.trim(); },
+    predErrNoMember: (value) => { predState.errors = predState.errors || {}; predState.errors.noMember = value; },
+    predErrBadCountAct: (value) => { predState.errors = predState.errors || {}; predState.errors.badCountAct = value; },
+    predErrMuteRequired: (value) => { predState.errors = predState.errors || {}; predState.errors.muteRequired = value; },
+    predErrMuteFormat: (value) => { predState.errors = predState.errors || {}; predState.errors.muteFormat = value; },
+    predErrMuteTooLong: (value) => { predState.errors = predState.errors || {}; predState.errors.muteTooLong = value; },
+    predErrNoTarget: (value) => { predState.errors = predState.errors || {}; predState.errors.noTarget = value; },
+    predErrRulesUpdated: (value) => { predState.errors = predState.errors || {}; predState.errors.rulesUpdated = value; },
+    predErrListEmpty: (value) => { predState.errors = predState.errors || {}; predState.errors.listEmpty = value; },
+    predErrDmFailed: (value) => { predState.errors = predState.errors || {}; predState.errors.dmFailed = value; },
     predUnmuteLabel: (value) => { predState.unmute = predState.unmute || {}; predState.unmute.buttonLabel = value; },
     predUnmuteDone: (value) => { predState.unmute = predState.unmute || {}; predState.unmute.doneText = value; },
     predConfirmTitle: (value) => { predState.confirm = predState.confirm || {}; predState.confirm.title = value; },
@@ -2412,6 +2513,13 @@ async function savePred() {
   if ((predState.gulag?.releaseText || '').length > 2000) {
     setStatus('Текст выпуска из гулага больше 2000 символов — Discord не примет.', 'err');
     return;
+  }
+  if (predState.mute) {
+    const maxHours = Number(predState.mute.maxHours);
+    if (!Number.isFinite(maxHours) || maxHours < 1 || maxHours > 672) {
+      setStatus('Максимум мута должен быть от 1 до 672 часов.', 'err');
+      return;
+    }
   }
 
   for (const [id, label] of [

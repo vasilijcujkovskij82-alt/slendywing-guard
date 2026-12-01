@@ -76,6 +76,34 @@ const FALLBACK = {
     violatorRoleId: '1563532837456584824',
     buttonLabel: '𝄢🔒│Выпустить с гулага',
     releaseText: '## ༻ 🔓 │ Участник {member} был выпущен из гулага',
+    optionLabel: 'Да',
+    yesText: 'Да',
+    noText: 'Нет',
+  },
+  // Мут: максимум и подсказка в поле ввода
+  mute: {
+    maxHours: 168,
+    placeholder: 'Пример: 1ч 30м (максимум {max} часов, или-же 7 дней)',
+  },
+  // Цвета рамок: отказ, выпуск из гулага, подтверждение
+  colors: {
+    denied: '134 53 53',
+    release: '38 50 100',
+    confirm: '38 43 100',
+  },
+  // Тексты ошибок и подсказок
+  errors: {
+    listEmpty: 'Список правил пуст — заполни раздел «ПРАВИЛА» в навигации.',
+    rulesUpdated: 'Список правил обновился, нажми «➕» ещё раз.',
+    noMember: 'Выбери участника.',
+    badCountAct: 'Выбери кол-во предупреждений (1–3) и акт (1–2).',
+    muteRequired: 'Укажи мут — без него предупреждение не выдаётся.',
+    muteFormat:
+      'Мут не понял. Напиши так: 30м, 1ч, 1ч 30м. Максимум — {max} часов (7 дней).',
+    muteTooLong: 'Максимальный мут — {max} часов (7 дней).',
+    noTarget: 'Не нашёл участника на сервере — наказание не выдано.',
+    dmFailed:
+      'Не удалось отправить ЛС участнику — возможно, у него закрыты личные сообщения.',
   },
   // Размут: кнопка на публикации и текст после снятия тайм-аута
   unmute: {
@@ -227,12 +255,49 @@ function parseColor(value, fallback = DEFAULT_COLOR) {
   return fallback;
 }
 
-// {member}, {moderator}, {point}, {rule}, {ruleText}, {count}, {act}
+// {member}, {moderator}, {point}, {rule}, {ruleText}, {count}, {act}, {max}
 function fillTemplate(template, values) {
   return String(template || '').replace(
-    /\{(member|moderator|point|rule|ruleText|count|act|mute|gulag|expires)\}/g,
+    /\{(member|moderator|point|rule|ruleText|count|act|mute|gulag|expires|max)\}/g,
     (whole, key) => (values[key] == null ? '' : String(values[key]))
   );
+}
+
+// Настройки из pred.json с запасными значениями из FALLBACK
+function configOf(data, section) {
+  return { ...(FALLBACK[section] || {}), ...((data && data[section]) || {}) };
+}
+
+// Максимум мута берётся из pred.json (mute.maxHours)
+function muteHours(data) {
+  const value = Number((data?.mute || FALLBACK.mute).maxHours);
+  return Number.isFinite(value) && value > 0 ? value : FALLBACK.mute.maxHours;
+}
+
+function muteMaxMs(data) {
+  return Math.round(muteHours(data) * 60 * 60 * 1000);
+}
+
+// Текст ошибки из pred.json:errors с подстановкой {max}
+function errorText(data, key, values = {}) {
+  const messages = configOf(data, 'errors');
+  return fillTemplate(messages[key] || FALLBACK.errors[key] || '', {
+    max: muteHours(data),
+    ...values,
+  });
+}
+
+// Цвета рамок из pred.json:colors
+function deniedColor(data) {
+  return parseColor(data?.colors?.denied, DENIED_COLOR);
+}
+
+function releaseColor(data) {
+  return parseColor(data?.colors?.release, RELEASE_COLOR);
+}
+
+function confirmColor(data) {
+  return parseColor(data?.colors?.confirm, DEFAULT_COLOR);
 }
 
 // Личные сообщения участнику: отдельно за мут и за гулаг.
@@ -272,9 +337,7 @@ async function sendPunishmentDm(data, values) {
 }
 
 // Мут: «1ч», «30м», «1ч 30м», «1 час 30 минут», «7 дней».
-// Максимум — 168 часов (7 дней).
-const MAX_MUTE_HOURS = 168;
-const MAX_MUTE_MS = MAX_MUTE_HOURS * 60 * 60 * 1000;
+// Максимум берётся из pred.json (по умолчанию 168 часов = 7 дней).
 
 function parseMute(value) {
   const text = String(value || '').trim().toLowerCase().replace(',', '.');
@@ -353,14 +416,14 @@ function deniedView(data) {
     .trim()
     .slice(0, 2000);
 
-  return noticeView(text || FALLBACK.deniedText, DENIED_COLOR);
+  return noticeView(text || FALLBACK.deniedText, deniedColor(data));
 }
 
 // Ошибка: заголовок «Действие невозможно» + причина
 function errorView(data, reason) {
   const title = String(data.deniedText || FALLBACK.deniedText).trim();
   const text = reason ? `${title}\n\n${reason}` : title;
-  return noticeView(text, DENIED_COLOR);
+  return noticeView(text, deniedColor(data));
 }
 
 // Выпуск из гулага: та же рамка, но с синим акцентом
@@ -368,7 +431,7 @@ function releaseView(data, memberId) {
   const template =
     data.gulag?.releaseText || FALLBACK.gulag.releaseText;
   const text = fillTemplate(template, { member: `<@${memberId}>` });
-  return noticeView(text, RELEASE_COLOR);
+  return noticeView(text, releaseColor(data));
 }
 
 function createButton(data) {
@@ -445,10 +508,7 @@ async function openPointMenu(interaction) {
   const cardId = interaction.message?.id || '';
 
   if (!points.length) {
-    await interaction.reply({
-      content: 'Список правил пуст — заполни раздел «ПРАВИЛА» в навигации.',
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply(errorView(data, errorText(data, 'listEmpty')));
     return;
   }
 
@@ -476,10 +536,7 @@ async function pickPoint(interaction) {
   const point = readRules().find((item) => item.value === pointValue);
 
   if (!point) {
-    await interaction.reply({
-      content: 'Список правил обновился, нажми «➕» ещё раз.',
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply(errorView(data, errorText(data, 'rulesUpdated')));
     return;
   }
 
@@ -511,10 +568,7 @@ async function pickRule(interaction) {
   const rule = Number.isInteger(index) ? point?.rules[index] : null;
 
   if (!point || !rule) {
-    await interaction.reply({
-      content: 'Список правил обновился, нажми «➕» ещё раз.',
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply(errorView(data, errorText(data, 'rulesUpdated')));
     return;
   }
 
@@ -546,7 +600,11 @@ async function pickRule(interaction) {
           .setStyle(TextInputStyle.Short)
           .setRequired(true)
           .setMaxLength(100)
-          .setPlaceholder('Пример: 1ч 30м (максимум 168 часов, или-же 7 дней)')
+          .setPlaceholder(
+            fillTemplate(configOf(data, 'mute').placeholder, {
+              max: muteHours(data),
+            }).slice(0, 100)
+          )
       ),
     // Гулаг не обязателен: «Да» снимает роль участника и выдаёт роль нарушителя.
     // Без выбора — не сажаем, поэтому вариант «Нет» не нужен.
@@ -558,7 +616,10 @@ async function pickRule(interaction) {
           .setMinValues(0)
           .setMaxValues(1)
           .setRequired(false)
-          .addOptions({ label: 'Да', value: 'yes' })
+          .addOptions({
+            label: buttonLabel(configOf(data, 'gulag').optionLabel, 'Да'),
+            value: 'yes',
+          })
       )
   );
 
@@ -598,7 +659,7 @@ function confirmView(data, kind, memberId, messageId) {
     flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
     components: [
       new ContainerBuilder()
-        .setAccentColor(DEFAULT_COLOR)
+        .setAccentColor(confirmColor(data))
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent(
             emojis.resolve(`${cfg.title}\n\n${text}`).slice(0, 2000)
@@ -732,7 +793,7 @@ async function submitPred(interaction) {
   const gulag = selectValue('pred_gulag') === 'yes';
 
   if (!user) {
-    await interaction.reply(errorView(data, 'Выбери участника.'));
+    await interaction.reply(errorView(data, errorText(data, 'noMember')));
     return;
   }
 
@@ -740,16 +801,12 @@ async function submitPred(interaction) {
   const rule = point && Number.isInteger(ruleIndex) ? point.rules[ruleIndex] : null;
 
   if (!point || !rule) {
-    await interaction.reply(
-      errorView(data, 'Список правил обновился, нажми «➕» ещё раз.')
-    );
+    await interaction.reply(errorView(data, errorText(data, 'rulesUpdated')));
     return;
   }
 
   if (!['1', '2', '3'].includes(countRaw) || !['1', '2'].includes(act)) {
-    await interaction.reply(
-      errorView(data, 'Выбери кол-во предупреждений (1–3) и акт (1–2).')
-    );
+    await interaction.reply(errorView(data, errorText(data, 'badCountAct')));
     return;
   }
 
@@ -758,27 +815,20 @@ async function submitPred(interaction) {
   // Мут обязателен: «1ч», «30м», «1ч 30м», «7 дней».
   const muteMs = parseMute(mute);
   if (muteMs === null) {
-    await interaction.reply(
-      errorView(data, 'Укажи мут — без него предупреждение не выдаётся.')
-    );
+    await interaction.reply(errorView(data, errorText(data, 'muteRequired')));
     return;
   }
   if (Number.isNaN(muteMs)) {
-    await interaction.reply(
-      errorView(
-        data,
-        'Мут не понял. Напиши так: 30м, 1ч, 1ч 30м. Максимум — 168 часов (7 дней).'
-      )
-    );
+    await interaction.reply(errorView(data, errorText(data, 'muteFormat')));
     return;
   }
-  if (muteMs !== null && muteMs > MAX_MUTE_MS) {
-    await interaction.reply(errorView(data, 'Максимальный мут — 168 часов (7 дней).'));
+  if (muteMs > muteMaxMs(data)) {
+    await interaction.reply(errorView(data, errorText(data, 'muteTooLong')));
     return;
   }
 
   // Мут и гулаг применяем до публикации, чтобы таблица не появилась без наказания.
-  const cfg = data.gulag || FALLBACK.gulag;
+  const cfg = configOf(data, 'gulag');
 
   let target = null;
   if ((gulag || muteMs !== null) && interaction.guild) {
@@ -790,9 +840,7 @@ async function submitPred(interaction) {
   }
 
   if ((gulag || muteMs !== null) && !target) {
-    await interaction.reply(
-      errorView(data, 'Не нашёл участника на сервере — наказание не выдано.')
-    );
+    await interaction.reply(errorView(data, errorText(data, 'noTarget')));
     return;
   }
 
@@ -848,7 +896,9 @@ async function submitPred(interaction) {
       count: String(count),
       act,
       mute: formatMuteDuration(muteMs),
-      gulag: gulag ? 'Да' : 'Нет',
+      gulag: gulag
+        ? configOf(data, 'gulag').yesText
+        : configOf(data, 'gulag').noText,
       gulagApplied: gulag,
     });
 
@@ -878,12 +928,7 @@ async function submitPred(interaction) {
 
     if (dmFailed) {
       await interaction
-        .followUp(
-          errorView(
-            data,
-            'Не удалось отправить ЛС участнику — возможно, у него закрыты личные сообщения.'
-          )
-        )
+        .followUp(errorView(data, errorText(data, 'dmFailed')))
         .catch(() => {});
     }
   } catch (err) {
@@ -955,7 +1000,7 @@ async function unmuteMember(interaction) {
     { member: `<@${memberId}>` }
   );
 
-  await interaction.update(noticeView(done, RELEASE_COLOR));
+  await interaction.update(noticeView(done, releaseColor(data)));
   await removePublicationButton(interaction, messageId, `predunmute:${memberId}`);
 }
 
@@ -1004,7 +1049,7 @@ async function cancelConfirm(interaction) {
   const cfg = { ...FALLBACK.confirm, ...(data.confirm || {}) };
 
   await interaction.update(
-    noticeView(cfg.cancelText || FALLBACK.confirm.cancelText, DENIED_COLOR)
+    noticeView(cfg.cancelText || FALLBACK.confirm.cancelText, deniedColor(data))
   );
 }
 

@@ -633,6 +633,17 @@ const server = http.createServer((req, res) => {
         );
       }
 
+      if (data.mute) {
+        const maxHours = Number(data.mute.maxHours);
+        if (!Number.isFinite(maxHours) || maxHours < 1 || maxHours > 672) {
+          return send(
+            res,
+            400,
+            JSON.stringify({ ok: false, error: 'Максимум мута должен быть от 1 до 672 часов.' })
+          );
+        }
+      }
+
       if ((data.gulag?.releaseText || '').length > 2000) {
         return send(
           res,
