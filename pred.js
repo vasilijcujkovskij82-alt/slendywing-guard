@@ -115,8 +115,8 @@ const FALLBACK = {
     title: '## ༻ ❓ │ Подтверждение',
     unmuteText: 'Размутить {member}?',
     gulagText: 'Выпустить {member} из гулага?',
-    okLabel: 'Подтвердить',
-    cancelLabel: 'Отмена',
+    okLabel: '༻ ✅ │ Подтвердить',
+    cancelLabel: '༻ ❌ │ Отмена',
     cancelText: '## ༻ ❌ │ Действие отменено',
   },
   // Личные сообщения участнику о наказании
@@ -674,7 +674,7 @@ function confirmView(data, kind, memberId, messageId) {
             new ButtonBuilder()
               .setCustomId('predcancel')
               .setLabel(buttonLabel(cfg.cancelLabel, FALLBACK.confirm.cancelLabel))
-              .setStyle(ButtonStyle.Secondary)
+              .setStyle(ButtonStyle.Danger)
           )
         ),
     ],

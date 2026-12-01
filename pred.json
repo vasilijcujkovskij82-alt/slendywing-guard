@@ -62,8 +62,8 @@
     "title": "## ༻ ❗ │ Подтверждение",
     "unmuteText": "## ༻ ❓ │Размутить {member}?",
     "gulagText": "## ༻ ❓ │Выпустить {member} из гулага?",
-    "okLabel": "✅",
-    "cancelLabel": "❌",
+    "okLabel": "༻ ✅ │ Подтвердить",
+    "cancelLabel": "༻ ❌ │ Отмена",
     "cancelText": "## ༻ ❌ │ Действие отменено"
   },
   "dm": {
