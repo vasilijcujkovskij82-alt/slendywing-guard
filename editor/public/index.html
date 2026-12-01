@@ -452,7 +452,8 @@
         Пункт и правило берутся из раздела «ПРАВИЛА» в навигации: сначала выбирается пункт (1.0, 1.1 …),
         затем правило этого пункта — с номером и полным текстом, как в проверке достижений.
         «Кол-во предупреждений за акт» — список 1 / 2 / 3, «Акт» — список 1 / 2.
-        «Выдача мута» — свободный текст (необязательно), «Посадить в гулаг?» — Да / Нет (необязательно).
+        «Выдача мута» — формат 1ч / 30м / 1ч 30м, максимум 90 часов (необязательно),
+        «Посадить в гулаг?» — Да / Нет (необязательно).
         Гулаг снимает роль участника (1294389779022221433), выдаёт роль нарушителя (1563532837456584824)
         и добавляет на публикацию кнопку «𝄢🔒│Выпустить с гулага».
         Подписи полей и заголовок окна — до 45 символов.
@@ -478,12 +479,29 @@
       <div class="hint">
         Плейсхолдеры: <b>{member}</b> — упоминание участника, <b>{moderator}</b> — упоминание модератора,
         <b>{point}</b> — пункт (1.1), <b>{rule}</b> — номер правила, <b>{ruleText}</b> — текст правила,
-        <b>{count}</b> — кол-во предупреждений, <b>{act}</b> — акт, <b>{mute}</b> — выданный мут,
-        <b>{gulag}</b> — Да / Нет.
+        <b>{count}</b> — кол-во предупреждений, <b>{act}</b> — акт, <b>{gulag}</b> — Да / Нет.
       </div>
       <div class="row" style="margin-top:12px">
         <label>Роли модераторов, которые могут удалять посты (ID через запятую)</label>
         <input type="text" id="predModRoles" placeholder="1530261219766702140, 1294382199713300510">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Личные сообщения</h2>
+      <div class="row">
+        <label>ЛС при муте (markdown Discord)</label>
+        <textarea id="predDmMute" data-field="pred-dm-mute" style="min-height:140px"></textarea>
+        <div class="counter" id="predDmMuteCounter">0 / 2000</div>
+      </div>
+      <div class="row">
+        <label>ЛС при гулаге (markdown Discord)</label>
+        <textarea id="predDmGulag" data-field="pred-dm-gulag" style="min-height:120px"></textarea>
+        <div class="counter" id="predDmGulagCounter">0 / 2000</div>
+      </div>
+      <div class="hint">
+        Плейсхолдеры: <b>{ruleText}</b> — полное правило, <b>{moderator}</b> — ник модератора,
+        <b>{expires}</b> — дата и время окончания мута. ЛС отправляются только когда выдан мут или гулаг.
       </div>
     </div>
 
@@ -2198,6 +2216,20 @@ function updatePredCounters() {
     descriptionCounter.textContent = `${description.value.length} / 4096`;
     descriptionCounter.style.color = description.value.length > 4096 ? '#f08a8a' : '';
   }
+
+  const dmMute = document.getElementById('predDmMute');
+  const dmMuteCounter = document.getElementById('predDmMuteCounter');
+  if (dmMute && dmMuteCounter) {
+    dmMuteCounter.textContent = `${dmMute.value.length} / 2000`;
+    dmMuteCounter.style.color = dmMute.value.length > 2000 ? '#f08a8a' : '';
+  }
+
+  const dmGulag = document.getElementById('predDmGulag');
+  const dmGulagCounter = document.getElementById('predDmGulagCounter');
+  if (dmGulag && dmGulagCounter) {
+    dmGulagCounter.textContent = `${dmGulag.value.length} / 2000`;
+    dmGulagCounter.style.color = dmGulag.value.length > 2000 ? '#f08a8a' : '';
+  }
 }
 
 function fillPredDom() {
@@ -2220,6 +2252,8 @@ function fillPredDom() {
     predPubContent: predState.publication?.content || '',
     predPubAuthor: predState.publication?.author || '',
     predPubDescription: predState.publication?.description || '',
+    predDmMute: predState.dm?.mute || '',
+    predDmGulag: predState.dm?.gulag || '',
     predModRoles: (predState.moderatorRoles || []).join(', '),
     predDeniedText: predState.deniedText || '',
   };
@@ -2272,6 +2306,8 @@ function bindPredFields() {
     predPubContent: (value) => { predState.publication = predState.publication || {}; predState.publication.content = value; },
     predPubAuthor: (value) => { predState.publication = predState.publication || {}; predState.publication.author = value; },
     predPubDescription: (value) => { predState.publication = predState.publication || {}; predState.publication.description = value; },
+    predDmMute: (value) => { predState.dm = predState.dm || {}; predState.dm.mute = value; },
+    predDmGulag: (value) => { predState.dm = predState.dm || {}; predState.dm.gulag = value; },
     predModRoles: (value) => { predState.moderatorRoles = parseIdList(value); },
     predDeniedText: (value) => { predState.deniedText = value; },
   };

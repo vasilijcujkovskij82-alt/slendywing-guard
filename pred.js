@@ -61,10 +61,9 @@ const FALLBACK = {
       '*𝄢 🛡️ │ Модератор: {moderator}*\n\n' +
       '𝄢│ Участник: **{member}**\n' +
       '𝄢│ Пункт: **{point}**\n' +
-      '𝄢│ Правило: **{rule} │ {ruleText}**\n' +
+      '𝄢│ Правило: **{rule}**\n' +
       '𝄢│ Кол-во предупреждений: **{count} /3**\n' +
       '𝄢│ АКТ: **{act}**\n' +
-      '𝄢│ Мут: **{mute}**\n' +
       '𝄢│ Гулаг: **{gulag}**',
   },
   // Гулаг: снимаем роль участника и выдаём роль нарушителя.
@@ -73,6 +72,19 @@ const FALLBACK = {
     memberRoleId: '1294389779022221433',
     violatorRoleId: '1563532837456584824',
     buttonLabel: '𝄢🔒│Выпустить с гулага',
+  },
+  // Личные сообщения участнику о наказании
+  dm: {
+    mute:
+      '# ༻Вы были замучены на сервере SlendyWing:\n' +
+      '## ༻ │Вы нарушили правило: *{ruleText}*\n' +
+      '## ༻ │Были замучены модератором: {moderator}\n\n' +
+      '## ༻ │Ваш мут пройдёт через *{expires}*',
+    gulag:
+      '# ༻Вас посадили в гулаг на сервере SlendyWing:\n' +
+      '## ༻ │Похоже, вы нарушили последнее правило в первом акте нарушений, и вас посадили в гулаг на 7 дней.\n' +
+      '## ༻ │Модератор: {moderator}\n' +
+      '## ༻ │Правило которое вы нарушили: *{ruleText}*',
   },
   moderatorRoles: [],
   deniedText: '## ༻ ❌ │ Действие невозможно',
@@ -200,9 +212,63 @@ function parseColor(value, fallback = DEFAULT_COLOR) {
 // {member}, {moderator}, {point}, {rule}, {ruleText}, {count}, {act}
 function fillTemplate(template, values) {
   return String(template || '').replace(
-    /\{(member|moderator|point|rule|ruleText|count|act|mute|gulag)\}/g,
+    /\{(member|moderator|point|rule|ruleText|count|act|mute|gulag|expires)\}/g,
     (whole, key) => (values[key] == null ? '' : String(values[key]))
   );
+}
+
+// Личные сообщения участнику: отдельно за мут и за гулаг.
+async function sendPunishmentDm(data, values) {
+  const dm = data.dm || FALLBACK.dm;
+  const messages = [];
+
+  if (values.muteMs !== null) {
+    messages.push(
+      fillTemplate(dm.mute || FALLBACK.dm.mute, {
+        ruleText: values.ruleText,
+        moderator: values.moderator,
+        expires: `<t:${Math.floor((Date.now() + values.muteMs) / 1000)}:F>`,
+      })
+    );
+  }
+
+  if (values.gulag) {
+    messages.push(
+      fillTemplate(dm.gulag || FALLBACK.dm.gulag, {
+        ruleText: values.ruleText,
+        moderator: values.moderator,
+      })
+    );
+  }
+
+  let failed = false;
+  for (const message of messages) {
+    try {
+      await values.user.send({ content: message.slice(0, 2000) });
+    } catch {
+      failed = true;
+    }
+  }
+
+  return failed;
+}
+
+// Мут: «1ч», «30м», «1ч 30м», «1 час 30 минут». Максимум — 90 часов.
+const MAX_MUTE_HOURS = 90;
+const MAX_MUTE_MS = MAX_MUTE_HOURS * 60 * 60 * 1000;
+
+function parseMute(value) {
+  const text = String(value || '').trim().toLowerCase().replace(',', '.');
+  if (!text) return null;
+
+  const hours = text.match(/(\d+(?:\.\d+)?)\s*(?:ч|час|часа|часов|h)/);
+  const minutes = text.match(/(\d+(?:\.\d+)?)\s*(?:м|мин|минута|минуты|минут|m)/);
+  if (!hours && !minutes) return Number.NaN;
+
+  const h = hours ? Number.parseFloat(hours[1]) : 0;
+  const m = minutes ? Number.parseFloat(minutes[1]) : 0;
+  const ms = Math.round((h * 60 + m) * 60 * 1000);
+  return ms > 0 ? ms : Number.NaN;
 }
 
 // Выдавать предупреждения могут администраторы по правам, владелец сервера
@@ -414,6 +480,7 @@ async function pickRule(interaction) {
           .setStyle(TextInputStyle.Short)
           .setRequired(false)
           .setMaxLength(100)
+          .setPlaceholder('Например: 1ч 30м (максимум 90 часов)')
       ),
     // Гулаг не обязателен: «Да» снимает роль участника и выдаёт роль нарушителя
     new LabelBuilder()
@@ -550,28 +617,57 @@ async function submitPred(interaction) {
 
   const count = Number.parseInt(countRaw, 10);
 
-  // Гулаг: снимаем роль участника и выдаём роль нарушителя.
-  // Делаем это до публикации, чтобы таблица не появилась без наказания.
-  if (gulag) {
-    const cfg = data.gulag || FALLBACK.gulag;
+  // Мут: «1ч», «30м», «1ч 30м». Пустое поле — без мута.
+  const muteMs = parseMute(mute);
+  if (Number.isNaN(muteMs)) {
+    await interaction.reply({
+      content: 'Мут не понял. Напиши так: 30м, 1ч, 1ч 30м. Максимум — 90 часов.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+  if (muteMs !== null && muteMs > MAX_MUTE_MS) {
+    await interaction.reply({
+      content: 'Максимальный мут — 90 часов.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
 
-    let target = null;
-    if (interaction.guild) {
-      try {
-        target = await interaction.guild.members.fetch(user.id);
-      } catch {
-        target = null;
-      }
+  // Мут и гулаг применяем до публикации, чтобы таблица не появилась без наказания.
+  const cfg = data.gulag || FALLBACK.gulag;
+
+  let target = null;
+  if ((gulag || muteMs !== null) && interaction.guild) {
+    try {
+      target = await interaction.guild.members.fetch(user.id);
+    } catch {
+      target = null;
     }
+  }
 
-    if (!target) {
+  if ((gulag || muteMs !== null) && !target) {
+    await interaction.reply({
+      content: 'Не нашёл участника на сервере — наказание не выдано.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  if (muteMs !== null) {
+    try {
+      await target.timeout(muteMs, 'Предупреждение: мут');
+    } catch (err) {
+      console.log(`  [!] Не удалось выдать мут: ${err.message}`);
       await interaction.reply({
-        content: 'Не нашёл участника на сервере — гулаг не выдан.',
+        content: `Не удалось выдать мут: ${err.message}`,
         flags: MessageFlags.Ephemeral,
       });
       return;
     }
+  }
 
+  if (gulag) {
     try {
       await target.roles.remove(cfg.memberRoleId, 'Гулаг: выдача предупреждения');
       await target.roles.add(cfg.violatorRoleId, 'Гулаг: выдача предупреждения');
@@ -615,7 +711,6 @@ async function submitPred(interaction) {
       ruleText: rule.text,
       count: String(count),
       act,
-      mute: mute || '—',
       gulag: gulag ? 'Да' : 'Нет',
       gulagApplied: gulag,
     });
@@ -633,6 +728,26 @@ async function submitPred(interaction) {
     }
 
     if (usedReply) await interaction.deleteReply().catch(() => {});
+
+    // Личные сообщения участнику о муте и гулаге
+    const dmFailed = await sendPunishmentDm(data, {
+      user,
+      ruleText: rule.text,
+      moderator:
+        interaction.member?.displayName || interaction.user?.username || 'модератор',
+      muteMs,
+      gulag,
+    });
+
+    if (dmFailed) {
+      await interaction
+        .followUp({
+          content:
+            'Не удалось отправить ЛС участнику — возможно, у него закрыты личные сообщения.',
+          flags: MessageFlags.Ephemeral,
+        })
+        .catch(() => {});
+    }
   } catch (err) {
     console.log(`  [!] Не удалось опубликовать предупреждение: ${err.message}`);
     await interaction
