@@ -939,6 +939,8 @@ if (PORT) {
           botOnline: client.isReady(),
           botTag: client.user ? client.user.tag : null,
           uptimeSec: Math.round(process.uptime()),
+          avatarUrl: avatars.thumbnail(),
+          authorIcon: avatars.authorIcon(),
           guilds: client.guilds.cache.map((g) => ({ name: g.name, id: g.id })),
         };
         res.writeHead(200, {
