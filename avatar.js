@@ -22,11 +22,14 @@ const AUTHOR_FILE = 'slendywing-avatar.png';
 const FALLBACK_GUILD_ID = '1283395341881835581';
 const REFRESH_MS = 60_000;
 const MAX_MESSAGES = 100;
-const MAX_CHANNELS = 40;
+// Сканируем все текстовые каналы: карточки могут быть в любом из них.
+const MAX_CHANNELS = 250;
 
 // guild -> время последнего обновления из Discord
 const lastRefresh = new WeakMap();
 let refreshInFlight = false;
+// Если иконка сменилась во время прохода — повторим после него.
+let refreshQueuedGuild = null;
 
 function withTimeout(promise, ms) {
   return Promise.race([
@@ -176,7 +179,13 @@ function isAvatarUrl(url, client, guild) {
 // Обновляет миниатюры и иконки автора в уже отправленных карточках.
 // Нужно, потому что Discord не перезапрашивает картинку по старой ссылке.
 async function refreshAll(client, guild) {
-  if (!client?.user || !guild || refreshInFlight) return 0;
+  if (!client?.user || !guild) return 0;
+
+  if (refreshInFlight) {
+    // Не теряем смену иконки, если она случилась во время текущего прохода.
+    refreshQueuedGuild = guild;
+    return 0;
+  }
   refreshInFlight = true;
 
   let edited = 0;
@@ -262,6 +271,13 @@ async function refreshAll(client, guild) {
   }
 
   if (edited) console.log(`  [i] Обновлены аватарки в карточках: ${edited}`);
+
+  if (refreshQueuedGuild) {
+    const next = refreshQueuedGuild;
+    refreshQueuedGuild = null;
+    return edited + (await refreshAll(client, next));
+  }
+
   return edited;
 }
 
