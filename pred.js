@@ -32,6 +32,7 @@ const {
 } = require('discord.js');
 
 const emojis = require('./emojis');
+const avatars = require('./avatar');
 
 const PRED_PATH = path.join(__dirname, 'pred.json');
 const DEFAULT_COLOR = 0x262b64;
@@ -453,13 +454,13 @@ function deleteButton(data) {
 // ---------------------------------------------------------------------------
 function mainView(interaction) {
   const data = read();
-  const icon = interaction.guild?.iconURL({ size: 256 }) ?? undefined;
+  const icon = avatars.thumbnail(interaction);
 
   const embed = new EmbedBuilder()
     .setColor(parseColor(data.color))
     .setAuthor({
       name: data.author || FALLBACK.author,
-      iconURL: icon,
+      iconURL: avatars.authorIcon(),
     })
     .setDescription(emojis.resolve(String(data.main?.text || FALLBACK.main.text)));
 
@@ -712,7 +713,7 @@ async function removePublicationButton(interaction, messageId, customId) {
 // ---------------------------------------------------------------------------
 function publicationView(interaction, values) {
   const data = read();
-  const icon = interaction.guild?.iconURL({ size: 256 }) ?? undefined;
+  const icon = avatars.thumbnail(interaction);
   const publication = data.publication || FALLBACK.publication;
 
   const content = fillTemplate(publication.content || FALLBACK.publication.content, values);

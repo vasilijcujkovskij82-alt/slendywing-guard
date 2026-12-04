@@ -5,6 +5,7 @@ const { Client, GatewayIntentBits, ChannelType, PermissionFlagsBits, MessageFlag
 const nav = require('./navigation'); // тексты перечитываются из content.json на лету
 const emojis = require('./emojis');  // :name: -> <:name:id> для эмодзи с других серверов
 const buttons = require('./buttons'); // кнопки главной карточки и разделов
+const avatars = require('./avatar');  // статичная иконка автора и живая миниатюра
 const roles = require('./roles');     // меню ролей (/роли)
 const ads = require('./ads');         // реклама (/пиар)
 const games = require('./games');     // каталог игр (/игры)
@@ -243,7 +244,7 @@ async function sendSection(interaction, key, source = 'nav') {
   text = emojis.resolve(text);
 
   const parts = chunkText(text, 4000);
-  const icon = interaction.guild?.iconURL({ size: 256 }) ?? null;
+  const icon = avatars.thumbnail(interaction);
 
   const embeds = parts.map((part, index) => {
     const embed = new EmbedBuilder()
@@ -738,10 +739,12 @@ client.on('interactionCreate', async (interaction) => {
   try {
     if (interaction.commandName === 'навигация' || interaction.commandName === 'тест') {
       const isTest = interaction.commandName === 'тест';
-      const icon = interaction.guild?.iconURL({ size: 256 });
 
       const embed = new EmbedBuilder()
-        .setAuthor({ name: '༻𝐒𝐋𝐄𝐍𝐃𝐘𝐖𝐈𝐍𝐆༺', iconURL: icon ?? undefined })
+        .setAuthor({
+          name: '༻𝐒𝐋𝐄𝐍𝐃𝐘𝐖𝐈𝐍𝐆༺',
+          iconURL: avatars.authorIcon(),
+        })
         .setColor(isTest ? nav.TEST_SECTION_COLOR : nav.SECTION_COLOR);
 
       const bannerUrl = isTest ? nav.TEST_BANNER_URL : nav.BANNER_URL;
@@ -921,16 +924,32 @@ if (PORT) {
   const http = require('node:http');
 
   http
-    .createServer((req, res) => {
-      const body = {
-        ok: true,
-        botOnline: client.isReady(),
-        botTag: client.user ? client.user.tag : null,
-        uptimeSec: Math.round(process.uptime()),
-        guilds: client.guilds.cache.map((g) => ({ name: g.name, id: g.id })),
-      };
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify(body, null, 2));
+    .createServer(async (req, res) => {
+      try {
+        const url = new URL(req.url || '/', 'http://localhost');
+
+        // Живая аватарка для миниатюр: всегда текущая иконка сервера в PNG.
+        if (url.pathname === '/avatar.png' || url.pathname === '/avatar') {
+          await avatars.serveAvatar(req, res, client, resolveGuild());
+          return;
+        }
+
+        const body = {
+          ok: true,
+          botOnline: client.isReady(),
+          botTag: client.user ? client.user.tag : null,
+          uptimeSec: Math.round(process.uptime()),
+          guilds: client.guilds.cache.map((g) => ({ name: g.name, id: g.id })),
+        };
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end(JSON.stringify(body, null, 2));
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end(`Server error: ${err.message}`);
+      }
     })
     .listen(Number(PORT), () => {
       console.log(`  HTTP-порт ${PORT} открыт (для хостинга)`);

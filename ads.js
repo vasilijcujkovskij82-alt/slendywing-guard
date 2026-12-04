@@ -29,6 +29,7 @@ const {
 } = require('discord.js');
 
 const emojis = require('./emojis');
+const avatars = require('./avatar');
 
 const ADS_PATH = path.join(__dirname, 'ads.json');
 const DEFAULT_COLOR = 0x262b64;
@@ -201,13 +202,13 @@ function deleteButton(data, authorId) {
 // ---------------------------------------------------------------------------
 function mainView(interaction) {
   const data = read();
-  const icon = interaction.guild?.iconURL({ size: 256 }) ?? undefined;
+  const icon = avatars.thumbnail(interaction);
 
   const embed = new EmbedBuilder()
     .setColor(parseColor(data.color))
     .setAuthor({
       name: data.author || FALLBACK.author,
-      iconURL: icon,
+      iconURL: avatars.authorIcon(),
     })
     .setDescription(emojis.resolve(String(data.main?.text || FALLBACK.main.text)));
 

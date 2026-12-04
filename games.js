@@ -20,6 +20,7 @@ const {
 } = require('discord.js');
 
 const emojis = require('./emojis');
+const avatars = require('./avatar');
 
 const GAMES_PATH = path.join(__dirname, 'games.json');
 const DEFAULT_COLOR = 0x262b64;
@@ -97,10 +98,10 @@ function rowsFrom(buttons) {
   return chunk(buttons, 5).map((group) => new ActionRowBuilder().addComponents(group));
 }
 
-function author(data, interaction) {
+function author(data) {
   return {
     name: data.author || FALLBACK.author,
-    iconURL: interaction.guild?.iconURL({ size: 256 }) ?? undefined,
+    iconURL: avatars.authorIcon(),
   };
 }
 
@@ -113,7 +114,7 @@ function mainView(interaction) {
 
   const embed = new EmbedBuilder()
     .setColor(parseColor(data.color))
-    .setAuthor(author(data, interaction));
+    .setAuthor(author(data));
 
   if (main.text) embed.setDescription(emojis.resolve(main.text).slice(0, 4096));
   if (main.image) embed.setImage(main.image);
@@ -138,7 +139,7 @@ function categoryView(interaction, key) {
 
   const embed = new EmbedBuilder()
     .setColor(parseColor(category.color || data.color))
-    .setAuthor(author(data, interaction));
+    .setAuthor(author(data));
 
   if (description) embed.setDescription(emojis.resolve(description).slice(0, 4096));
 

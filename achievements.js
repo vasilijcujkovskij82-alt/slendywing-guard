@@ -18,6 +18,7 @@ const {
 } = require('discord.js');
 
 const emojis = require('./emojis');
+const avatars = require('./avatar');
 
 const ACHIEVEMENTS_PATH = path.join(__dirname, 'achievements.json');
 const DEFAULT_COLOR = 0x262b64;
@@ -90,10 +91,10 @@ function linkRow(data) {
   return button ? new ActionRowBuilder().addComponents(button) : null;
 }
 
-function author(data, interaction) {
+function author(data) {
   return {
     name: data.author || FALLBACK.author,
-    iconURL: interaction.guild?.iconURL({ size: 256 }) ?? undefined,
+    iconURL: avatars.authorIcon(),
   };
 }
 
@@ -106,12 +107,12 @@ function mainView(interaction) {
 
   const embed = new EmbedBuilder()
     .setColor(parseColor(data.color))
-    .setAuthor(author(data, interaction));
+    .setAuthor(author(data));
 
   if (main.text) embed.setDescription(emojis.resolve(main.text).slice(0, 4096));
 
-  // Миниатюра — аватарка сервера SlendyWing (guild.iconUrl), как в макете.
-  const thumbnail = interaction.guild?.iconURL({ size: 256 }) || main.thumbnail;
+  // Миниатюра — живая аватарка сервера SlendyWing, как в макете.
+  const thumbnail = avatars.thumbnail(interaction) || main.thumbnail;
   if (thumbnail) embed.setThumbnail(thumbnail);
   if (main.image) embed.setImage(main.image);
 

@@ -24,6 +24,7 @@ const {
 } = require('discord.js');
 
 const emojis = require('./emojis');
+const avatars = require('./avatar');
 
 const ROLES_PATH = path.join(__dirname, 'roles.json');
 
@@ -70,17 +71,18 @@ function parseColor(value) {
 // ---------------------------------------------------------------------------
 function embedFor(interaction, text, image, { author = true } = {}) {
   const data = read();
-  const icon = interaction.guild?.iconURL({ size: 256 }) ?? undefined;
+  const icon = avatars.thumbnail(interaction);
 
   const embed = new EmbedBuilder()
     .setColor(parseColor(data.color))
     .setDescription(emojis.resolve(String(text || ' ')));
 
-  // Автор показывается только на главной карточке; в категориях его убираем
+  // Автор показывается только на главной карточке; в категориях его убираем.
+  // Иконка автора статичная, миниатюра — живая аватарка сервера.
   if (author) {
     embed.setAuthor({
       name: data.author || '༻𝐒𝐋𝐄𝐍𝐃𝐘𝐖𝐈𝐍𝐆༺',
-      iconURL: icon,
+      iconURL: avatars.authorIcon(),
     });
   }
 
@@ -169,8 +171,7 @@ function responseEmbed(interaction, text, withThumbnail = false) {
     .setDescription(emojis.resolve(String(text || ' ')));
 
   if (withThumbnail) {
-    const icon = interaction.guild?.iconURL({ size: 256 });
-    if (icon) embed.setThumbnail(icon);
+    embed.setThumbnail(avatars.thumbnail(interaction));
   }
 
   return embed;
