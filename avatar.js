@@ -14,7 +14,7 @@
 //   • при userUpdate/guildUpdate бот находит свои сообщения с аватаркой
 //     и редактирует им миниатюру/иконку автора.
 
-const { EmbedBuilder } = require('discord.js');
+const { ChannelType, EmbedBuilder } = require('discord.js');
 
 const REPO_RAW =
   'https://raw.githubusercontent.com/vasilijcujkovskij82-alt/slendywing-guard/main/assets';
@@ -192,13 +192,16 @@ async function refreshAll(client, guild) {
   try {
     const channels = [...guild.channels.cache.values()]
       .filter((channel) => {
-        return (
-          channel &&
-          typeof channel.isTextBased === 'function' &&
-          channel.isTextBased() &&
-          channel.messages &&
-          channel.viewable !== false
-        );
+        // Только обычные текстовые и новостные каналы.
+        // Ветки/войсы не трогаем: карточки в них не публикуются, а их много.
+        if (
+          !channel ||
+          (channel.type !== ChannelType.GuildText &&
+            channel.type !== ChannelType.GuildAnnouncement)
+        ) {
+          return false;
+        }
+        return channel.messages && channel.viewable !== false;
       })
       .slice(0, MAX_CHANNELS);
 
