@@ -2,24 +2,31 @@
 
 // Аватарки SlendyWing для карточек.
 //
-// Почему так:
-//   1. Иконка автора — статичный файл из репозитория. Она не зависит от смены
-//      аватарки сервера/бота и поэтому никогда не «отваливается».
-//   2. Миниатюра — стабильный адрес /avatar.png на нашем же сервисе. Он всегда
-//      отдаёт текущую иконку сервера, поэтому карточка обновляется в реальном
-//      времени, а старые сообщения не ломаются при смене иконки.
-//   3. Discord.js для анимированной иконки по умолчанию делает ссылку на .gif
-//      (тяжёлый файл). В эмбедах такие картинки часто перестают грузиться,
-//      поэтому принудительно берём статичный PNG.
+// Требования:
+//   1. Иконка автора — статичный PNG из репозитория. Она не меняется.
+//   2. Аватарка (миниатюра) — живая иконка сервера, с поддержкой GIF.
+//      Если иконки сервера нет — показываем аватарку бота.
+//   3. При смене аватарки/иконки старые карточки тоже обновляются автоматически.
+//
+// Как устроено:
+//   • /avatar.png и /avatar.gif отдают текущую иконку сервера (GIF или PNG);
+//   • в ссылке есть ?v=<хеш>, чтобы Discord не показывал старую картинку;
+//   • при userUpdate/guildUpdate бот находит свои сообщения с аватаркой
+//     и редактирует им миниатюру/иконку автора.
+
+const { EmbedBuilder } = require('discord.js');
 
 const REPO_RAW =
   'https://raw.githubusercontent.com/vasilijcujkovskij82-alt/slendywing-guard/main/assets';
 const AUTHOR_FILE = 'slendywing-avatar.png';
 const FALLBACK_GUILD_ID = '1283395341881835581';
 const REFRESH_MS = 60_000;
+const MAX_MESSAGES = 100;
+const MAX_CHANNELS = 40;
 
 // guild -> время последнего обновления из Discord
 const lastRefresh = new WeakMap();
+let refreshInFlight = false;
 
 function withTimeout(promise, ms) {
   return Promise.race([
@@ -43,33 +50,42 @@ function publicBaseUrl() {
   return external || 'https://slendywing-guard.onrender.com';
 }
 
-// Стабильный адрес живой миниатюры.
-// ?v=<хеш иконки> помогает Discord не показывать старую картинку из кэша.
-// Сам /avatar.png запрос игнорирует и всегда отдаёт текущую иконку, поэтому
-// старые сообщения со старым ?v тоже продолжают работать.
-function thumbnail(interaction) {
-  const base = `${publicBaseUrl()}/avatar.png`;
-  const hash = interaction?.guild?.icon;
-  return hash ? `${base}?v=${encodeURIComponent(hash)}` : base;
+function isAnimated(hash) {
+  return String(hash || '').startsWith('a_');
 }
 
-// PNG без анимации: так иконка гарантированно отображается в эмбеде.
-function staticIconUrl(entity) {
-  if (!entity || typeof entity.iconURL !== 'function') return null;
-  return (
-    entity.iconURL({ size: 256, extension: 'png', forceStatic: true }) ||
-    entity.iconURL({ size: 256, extension: 'png' }) ||
-    null
-  );
+// Живая иконка сервера: GIF, если она анимированная, иначе PNG.
+function guildIconUrl(guild) {
+  if (!guild || typeof guild.iconURL !== 'function') return null;
+  const extension = isAnimated(guild.icon) ? 'gif' : 'png';
+  return guild.iconURL({ size: 256, extension });
 }
 
-function staticUserAvatarUrl(user) {
+// Запасной вариант — аватарка бота.
+function userAvatarUrl(user) {
   if (!user || typeof user.displayAvatarURL !== 'function') return null;
-  return (
-    user.displayAvatarURL({ size: 256, extension: 'png', forceStatic: true }) ||
-    user.displayAvatarURL({ size: 256, extension: 'png' }) ||
-    null
-  );
+  const extension = isAnimated(user.avatar) ? 'gif' : 'png';
+  return user.displayAvatarURL({ size: 256, extension });
+}
+
+// Хеш той картинки, которую сейчас отдаём как миниатюру:
+// сначала иконка сервера (обычно анимированная), потом аватарка бота.
+function liveHash(context) {
+  const guild = guildFor(context?.client, context?.guild);
+  if (guild?.icon) return guild.icon;
+  return context?.client?.user?.avatar || '';
+}
+
+// Стабильный адрес живой миниатюры.
+// ?v=<хеш> помогает Discord не показывать старую картинку из кэша.
+// Сам /avatar.png и /avatar.gif запрос игнорируют и всегда отдают текущую
+// картинку, поэтому старые сообщения со старым ?v тоже продолжают работать.
+function thumbnail(context) {
+  const hash = liveHash(context);
+  const extension = isAnimated(hash) ? 'gif' : 'png';
+
+  const base = `${publicBaseUrl()}/avatar.${extension}`;
+  return hash ? `${base}?v=${encodeURIComponent(hash)}` : base;
 }
 
 function guildFor(client, guild) {
@@ -81,29 +97,29 @@ function guildFor(client, guild) {
   );
 }
 
-// Текущая иконка сервера. Раз в минуту обновляем объект сервера, чтобы
-// /avatar.png не отдавал старую картинку после смены иконки.
+// Текущая живая картинка: иконка сервера, а если её нет — аватарка бота.
 async function liveIconUrl(client, guild) {
   const target = guildFor(client, guild);
-  let fresh = target;
 
-  if (target && typeof target.fetch === 'function') {
+  // На случай, если кэш сервера устарел, раз в минуту обновляем его.
+  // Так новая иконка сервера подхватывается даже без guildUpdate.
+  if (!target?.icon && target && typeof target.fetch === 'function') {
     const now = Date.now();
     const last = lastRefresh.get(target) || 0;
     if (now - last >= REFRESH_MS) {
       lastRefresh.set(target, now);
-      fresh = await withTimeout(target.fetch(), 4_000).catch(() => target);
+      await withTimeout(target.fetch(), 4_000).catch(() => {});
     }
   }
 
   return (
-    staticIconUrl(fresh) ||
-    staticIconUrl(target) ||
-    staticUserAvatarUrl(client?.user)
+    guildIconUrl(guildFor(client, guild)) ||
+    guildIconUrl(guild) ||
+    userAvatarUrl(client?.user)
   );
 }
 
-// Отдаёт /avatar.png: текущая иконка сервера в PNG.
+// Отдаёт /avatar.png или /avatar.gif: текущая иконка сервера (GIF/PNG).
 async function serveAvatar(req, res, client, guild) {
   let direct = null;
   try {
@@ -131,24 +147,132 @@ async function serveAvatar(req, res, client, guild) {
     res.writeHead(200, {
       'Content-Type': upstream.headers.get('content-type') || 'image/png',
       'Content-Length': data.length,
-      // Небольшой кэш: после смены иконки картинка обновится в течение минуты.
+      // Небольшой кэш: при смене аватарки новые ссылки получат ?v и обновятся.
       'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
       'Access-Control-Allow-Origin': '*',
     });
     res.end(data);
   } catch {
-    // CDN не ответил — отправляем браузер/Discord на прямой PNG.
+    // CDN не ответил — отправляем браузер/Discord на прямой файл.
     res.writeHead(302, { Location: direct, 'Cache-Control': 'no-store' });
     res.end();
   }
 }
 
+// Ссылка на аватарку, которую ставит бот (включая старые сообщения).
+function isAvatarUrl(url, client, guild) {
+  if (typeof url !== 'string' || !url) return false;
+  if (url.includes('/avatar.png') || url.includes('/avatar.gif')) return true;
+
+  const botId = client?.user?.id;
+  if (botId && url.includes(`/avatars/${botId}/`)) return true;
+
+  const guildId = guild?.id || FALLBACK_GUILD_ID;
+  if (url.includes(`/icons/${guildId}/`)) return true;
+
+  return false;
+}
+
+// Обновляет миниатюры и иконки автора в уже отправленных карточках.
+// Нужно, потому что Discord не перезапрашивает картинку по старой ссылке.
+async function refreshAll(client, guild) {
+  if (!client?.user || !guild || refreshInFlight) return 0;
+  refreshInFlight = true;
+
+  let edited = 0;
+  try {
+    const channels = [...guild.channels.cache.values()]
+      .filter((channel) => {
+        return (
+          channel &&
+          typeof channel.isTextBased === 'function' &&
+          channel.isTextBased() &&
+          channel.messages &&
+          channel.viewable !== false
+        );
+      })
+      .slice(0, MAX_CHANNELS);
+
+    for (const channel of channels) {
+      try {
+        const messages = new Map();
+
+        const pinned = await channel.messages.fetchPinned().catch(() => null);
+        if (pinned) {
+          for (const message of pinned.values()) messages.set(message.id, message);
+        }
+
+        const recent = await channel.messages
+          .fetch({ limit: MAX_MESSAGES })
+          .catch(() => null);
+        if (recent) {
+          for (const message of recent.values()) messages.set(message.id, message);
+        }
+
+        for (const message of messages.values()) {
+          if (message.author?.id !== client.user.id) continue;
+          if (!message.embeds?.length) continue;
+
+          let changed = false;
+          const embeds = message.embeds.map((embed) => {
+            const json =
+              typeof embed.toJSON === 'function' ? embed.toJSON() : embed;
+            const builder = new EmbedBuilder(json);
+            let embedChanged = false;
+
+            const thumb = json.thumbnail?.url;
+            if (isAvatarUrl(thumb, client, guild)) {
+              const url = thumbnail({ client, guild });
+              if (url !== thumb) {
+                builder.setThumbnail(url);
+                embedChanged = true;
+              }
+            }
+
+            const author = json.author;
+            const icon = author?.icon_url;
+            if (icon && isAvatarUrl(icon, client, guild) && icon !== authorIcon()) {
+              builder.setAuthor({
+                name: author.name,
+                url: author.url || undefined,
+                iconURL: authorIcon(),
+              });
+              embedChanged = true;
+            }
+
+            if (embedChanged) changed = true;
+            return embedChanged ? builder : embed;
+          });
+
+          if (!changed) continue;
+
+          await message
+            .edit({ embeds, components: message.components })
+            .then(() => {
+              edited++;
+            })
+            .catch(() => {});
+        }
+      } catch {
+        // Канал мог быть удалён/без прав — пропускаем.
+      }
+    }
+  } finally {
+    refreshInFlight = false;
+  }
+
+  if (edited) console.log(`  [i] Обновлены аватарки в карточках: ${edited}`);
+  return edited;
+}
+
 module.exports = {
   authorIcon,
   thumbnail,
-  staticIconUrl,
-  staticUserAvatarUrl,
+  userAvatarUrl,
+  guildIconUrl,
   liveIconUrl,
   serveAvatar,
+  refreshAll,
+  isAvatarUrl,
   publicBaseUrl,
 };

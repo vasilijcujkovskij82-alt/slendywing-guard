@@ -417,9 +417,27 @@ async function start() {
   console.log('  Слежу за новыми голосовыми каналами в категории TempVoice...');
   console.log('  Окно не закрывай — пока оно открыто, бот работает.');
   console.log('');
+
+  // После перезапуска обновляем аватарки в уже отправленных карточках.
+  setTimeout(() => {
+    avatars.refreshAll(client, guild).catch(() => {});
+  }, 15_000).unref?.();
 }
 
 client.once('clientReady', start);
+
+// Сменили аватарку бота — обновляем старые карточки.
+client.on('userUpdate', (oldUser, newUser) => {
+  if (newUser?.id !== client.user?.id) return;
+  if (oldUser?.avatar === newUser?.avatar) return;
+  avatars.refreshAll(client, resolveGuild()).catch(() => {});
+});
+
+// Сменили иконку сервера — тоже обновляем (это запасной источник аватарки).
+client.on('guildUpdate', (oldGuild, newGuild) => {
+  if (oldGuild?.icon === newGuild?.icon) return;
+  avatars.refreshAll(client, newGuild).catch(() => {});
+});
 
 client.on('channelCreate', async (channel) => {
   try {
@@ -928,8 +946,12 @@ if (PORT) {
       try {
         const url = new URL(req.url || '/', 'http://localhost');
 
-        // Живая аватарка для миниатюр: всегда текущая иконка сервера в PNG.
-        if (url.pathname === '/avatar.png' || url.pathname === '/avatar') {
+        // Живая аватарка для миниатюр: всегда текущая аватарка бота (GIF/PNG).
+        if (
+          url.pathname === '/avatar.png' ||
+          url.pathname === '/avatar.gif' ||
+          url.pathname === '/avatar'
+        ) {
           await avatars.serveAvatar(req, res, client, resolveGuild());
           return;
         }
@@ -939,7 +961,7 @@ if (PORT) {
           botOnline: client.isReady(),
           botTag: client.user ? client.user.tag : null,
           uptimeSec: Math.round(process.uptime()),
-          avatarUrl: avatars.thumbnail(),
+          avatarUrl: avatars.thumbnail({ client, guild: resolveGuild() }),
           authorIcon: avatars.authorIcon(),
           guilds: client.guilds.cache.map((g) => ({ name: g.name, id: g.id })),
         };
