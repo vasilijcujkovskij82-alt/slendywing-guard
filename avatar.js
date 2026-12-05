@@ -5,14 +5,15 @@
 // Требования:
 //   1. Иконка автора — статичный PNG из репозитория. Она не меняется.
 //   2. Аватарка (миниатюра) — живая иконка сервера, с поддержкой GIF.
-//      Если иконки сервера нет — показываем аватарку бота.
-//   3. При смене аватарки/иконки старые карточки тоже обновляются автоматически.
+//      Ссылка берётся через guild.iconURL() в момент вызова команды,
+//      поэтому новые карточки всегда показывают актуальную иконку.
+//      Если иконки сервера нет — показываем заглушку.
 //
 // Как устроено:
-//   • /avatar.png и /avatar.gif отдают текущую иконку сервера (GIF или PNG);
-//   • в ссылке есть ?v=<хеш>, чтобы Discord не показывал старую картинку;
-//   • при userUpdate/guildUpdate бот находит свои сообщения с аватаркой
-//     и редактирует им миниатюру/иконку автора.
+//   • thumbnail() каждый раз вычисляет прямой URL иконки сервера
+//     (cdn.discordapp.com/icons/<guild>/<hash>.gif|png?size=256);
+//   • старые карточки не переотправляются и не редактируются автоматически;
+//   • /avatar.png и /avatar.gif остаются для уже отправленных карточек.
 
 const { ChannelType, EmbedBuilder } = require('discord.js');
 
@@ -20,6 +21,8 @@ const REPO_RAW =
   'https://raw.githubusercontent.com/vasilijcujkovskij82-alt/slendywing-guard/main/assets';
 const AUTHOR_FILE = 'slendywing-avatar.png';
 const FALLBACK_GUILD_ID = '1283395341881835581';
+// Заглушка, если у сервера нет иконки.
+const PLACEHOLDER_ICON = 'https://cdn.discordapp.com/embed/avatars/0.png';
 const REFRESH_MS = 60_000;
 const MAX_MESSAGES = 100;
 // Сканируем все текстовые каналы: карточки могут быть в любом из них.
@@ -71,24 +74,17 @@ function userAvatarUrl(user) {
   return user.displayAvatarURL({ size: 256, extension });
 }
 
-// Хеш той картинки, которую сейчас отдаём как миниатюру:
-// сначала иконка сервера (обычно анимированная), потом аватарка бота.
-function liveHash(context) {
-  const guild = guildFor(context?.client, context?.guild);
-  if (guild?.icon) return guild.icon;
-  return context?.client?.user?.avatar || '';
+// Иконка сервера или заглушка. Вычисляется на каждом вызове команды,
+// поэтому новые карточки получают актуальный URL без перезапуска бота.
+function serverIcon(guild) {
+  return guildIconUrl(guild) || PLACEHOLDER_ICON;
 }
 
-// Стабильный адрес живой миниатюры.
-// ?v=<хеш> помогает Discord не показывать старую картинку из кэша.
-// Сам /avatar.png и /avatar.gif запрос игнорируют и всегда отдают текущую
-// картинку, поэтому старые сообщения со старым ?v тоже продолжают работать.
+// Миниатюра карточки: прямой URL иконки сервера (GIF или PNG).
+// guild.iconURL() возвращает ссылку с хешем иконки, так что Discord
+// не путает её со старой. Заглушка — если иконки нет.
 function thumbnail(context) {
-  const hash = liveHash(context);
-  const extension = isAnimated(hash) ? 'gif' : 'png';
-
-  const base = `${publicBaseUrl()}/avatar.${extension}`;
-  return hash ? `${base}?v=${encodeURIComponent(hash)}` : base;
+  return serverIcon(guildFor(context?.client, context?.guild));
 }
 
 function guildFor(client, guild) {
@@ -287,6 +283,7 @@ async function refreshAll(client, guild) {
 module.exports = {
   authorIcon,
   thumbnail,
+  serverIcon,
   userAvatarUrl,
   guildIconUrl,
   liveIconUrl,
@@ -294,4 +291,5 @@ module.exports = {
   refreshAll,
   isAvatarUrl,
   publicBaseUrl,
+  PLACEHOLDER_ICON,
 };
