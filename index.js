@@ -187,6 +187,7 @@ const COMMANDS = [
     description: 'Выдать предупреждение участнику',
   },
   { name: 'status', description: 'Показать состояние бота и категории TempVoice' },
+  { name: 'servericon', description: 'Показать актуальную иконку сервера' },
   { name: 'channels', description: 'Список голосовых каналов категории и их состояние' },
   { name: 'block', description: 'Закрыть роль Нарушитель во всех каналах категории' },
   { name: 'unblock', description: 'Снять запрет с каналов категории' },
@@ -823,6 +824,11 @@ client.on('interactionCreate', async (interaction) => {
     const guild = interaction.guild;
     if (!guild) {
       await interaction.reply({ content: 'Команда работает только на сервере.', ephemeral: true });
+      return;
+    }
+
+    if (interaction.commandName === 'servericon') {
+      await interaction.reply(avatars.thumbnail(interaction));
       return;
     }
 
