@@ -3,7 +3,8 @@
 // Аватарки SlendyWing для карточек.
 //
 // Требования:
-//   1. Иконка автора — статичный PNG из репозитория. Она не меняется.
+//   1. Иконка автора — PNG из репозитория. Ссылка версионируется по хешу
+//      файла, поэтому при замене картинки Discord показывает новую.
 //   2. Аватарка (миниатюра) — живая иконка сервера, с поддержкой GIF.
 //      Ссылка берётся через guild.iconURL() в момент вызова команды,
 //      поэтому новые карточки всегда показывают актуальную иконку.
@@ -16,10 +17,14 @@
 //   • /avatar.png и /avatar.gif остаются для уже отправленных карточек.
 
 const { ChannelType, EmbedBuilder } = require('discord.js');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
 
 const REPO_RAW =
   'https://raw.githubusercontent.com/vasilijcujkovskij82-alt/slendywing-guard/main/assets';
 const AUTHOR_FILE = 'slendywing-avatar.png';
+const AUTHOR_PATH = path.join(__dirname, 'assets', AUTHOR_FILE);
 const FALLBACK_GUILD_ID = '1283395341881835581';
 // Заглушка, если у сервера нет иконки.
 const PLACEHOLDER_ICON = 'https://cdn.discordapp.com/embed/avatars/0.png';
@@ -44,9 +49,31 @@ function withTimeout(promise, ms) {
   ]);
 }
 
+// Версия файла иконки автора: меняется вместе с содержимым файла,
+// поэтому Discord не показывает старую картинку из кэша.
+let authorVersionCache = { mtimeMs: -1, version: '' };
+
+function authorVersion() {
+  try {
+    const { mtimeMs } = fs.statSync(AUTHOR_PATH);
+    if (mtimeMs !== authorVersionCache.mtimeMs) {
+      const data = fs.readFileSync(AUTHOR_PATH);
+      const version = crypto.createHash('sha256').update(data).digest('hex').slice(0, 12);
+      authorVersionCache = { mtimeMs, version };
+    }
+  } catch {
+    authorVersionCache = { mtimeMs: -1, version: '' };
+  }
+  return authorVersionCache.version;
+}
+
 // Статичная иконка автора (файл лежит в assets/).
+// ?v=<хеш> обновляет ссылку при замене файла.
 function authorIcon() {
-  return `${REPO_RAW}/${AUTHOR_FILE}`;
+  const version = authorVersion();
+  return version
+    ? `${REPO_RAW}/${AUTHOR_FILE}?v=${version}`
+    : `${REPO_RAW}/${AUTHOR_FILE}`;
 }
 
 function publicBaseUrl() {
