@@ -418,26 +418,12 @@ async function start() {
   console.log('  Окно не закрывай — пока оно открыто, бот работает.');
   console.log('');
 
-  // После перезапуска обновляем аватарки в уже отправленных карточках.
-  setTimeout(() => {
-    avatars.refreshAll(client, guild).catch(() => {});
-  }, 15_000).unref?.();
+  // Старые карточки не трогаем: Discord держит картинку в кэше по ссылке
+  // до года, а любая правка ставит метку «(изменено)».
+  // Новые карточки и так берут текущую иконку сервера.
 }
 
 client.once('clientReady', start);
-
-// Сменили аватарку бота — обновляем старые карточки.
-client.on('userUpdate', (oldUser, newUser) => {
-  if (newUser?.id !== client.user?.id) return;
-  if (oldUser?.avatar === newUser?.avatar) return;
-  avatars.refreshAll(client, resolveGuild()).catch(() => {});
-});
-
-// Сменили иконку сервера — тоже обновляем (это запасной источник аватарки).
-client.on('guildUpdate', (oldGuild, newGuild) => {
-  if (oldGuild?.icon === newGuild?.icon) return;
-  avatars.refreshAll(client, newGuild).catch(() => {});
-});
 
 client.on('channelCreate', async (channel) => {
   try {
