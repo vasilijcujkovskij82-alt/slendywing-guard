@@ -11,10 +11,13 @@
 // Как устроено:
 //   • /avatar.png и /avatar.gif отдают текущую иконку сервера (GIF или PNG);
 //   • в ссылке есть ?v=<хеш>, чтобы Discord не показывал старую картинку;
-//   • при userUpdate/guildUpdate бот находит свои сообщения с аватаркой
-//     и редактирует им миниатюру/иконку автора.
+//   • Discord кэширует картинку по ссылке и не перезапрашивает её в уже
+//     отправленном сообщении, а любая правка (edit) ставит метку «(изменено)».
+//     Поэтому при смене иконки/аватарки бот переотправляет карточку:
+//     отправляет новую с актуальной картинкой и удаляет старую.
+//     Так иконка свежая, а метки «(изменено)» нет.
 
-const { ChannelType, EmbedBuilder } = require('discord.js');
+const { ChannelType, EmbedBuilder, MessageFlags } = require('discord.js');
 
 const REPO_RAW =
   'https://raw.githubusercontent.com/vasilijcujkovskij82-alt/slendywing-guard/main/assets';
@@ -176,8 +179,57 @@ function isAvatarUrl(url, client, guild) {
   return false;
 }
 
+// Небольшая пауза между переотправками, чтобы не долбить Discord пачкой.
+const REPOST_DELAY_MS = 350;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Компоненты сообщения в виде сырого JSON (кнопки, меню и т.д.).
+function rawComponents(message) {
+  if (!message.components?.length) return [];
+  return message.components
+    .map((component) =>
+      typeof component.toJSON === 'function' ? component.toJSON() : component
+    )
+    .filter(Boolean);
+}
+
+// Переотправляет карточку: новое сообщение с актуальной миниатюрой, затем
+// удаление старого. Метки «(изменено)» не будет, потому что это новое сообщение.
+async function repostCard(message, embeds) {
+  const payload = {
+    embeds,
+    components: rawComponents(message),
+    allowedMentions: { parse: [] },
+  };
+
+  if (message.content) payload.content = message.content;
+
+  // Сохраняем ответ на сообщение, если карточка была ответом.
+  if (message.reference?.messageId) {
+    payload.reply = {
+      messageReference: message.reference.messageId,
+      failIfNotExists: false,
+    };
+  }
+
+  const sent = await message.channel.send(payload);
+
+  if (message.pinned) await sent.pin().catch(() => {});
+
+  // Если карточка была опубликована в новостном канале — публикуем копию.
+  if (message.flags?.has?.(MessageFlags.Crossposted)) {
+    await sent.crosspost().catch(() => {});
+  }
+
+  await message.delete().catch(() => {});
+  return sent;
+}
+
 // Обновляет миниатюры и иконки автора в уже отправленных карточках.
-// Нужно, потому что Discord не перезапрашивает картинку по старой ссылке.
+// Делает это переотправкой, чтобы не появлялась метка «(изменено)».
 async function refreshAll(client, guild) {
   if (!client?.user || !guild) return 0;
 
@@ -188,7 +240,7 @@ async function refreshAll(client, guild) {
   }
   refreshInFlight = true;
 
-  let edited = 0;
+  let reposted = 0;
   try {
     const channels = [...guild.channels.cache.values()]
       .filter((channel) => {
@@ -221,7 +273,12 @@ async function refreshAll(client, guild) {
           for (const message of recent.values()) messages.set(message.id, message);
         }
 
-        for (const message of messages.values()) {
+        // Старые карточки переотправляем раньше новых — так порядок сохраняется.
+        const ordered = [...messages.values()].sort(
+          (a, b) => a.createdTimestamp - b.createdTimestamp
+        );
+
+        for (const message of ordered) {
           if (message.author?.id !== client.user.id) continue;
           if (!message.embeds?.length) continue;
 
@@ -258,12 +315,14 @@ async function refreshAll(client, guild) {
 
           if (!changed) continue;
 
-          await message
-            .edit({ embeds, components: message.components })
-            .then(() => {
-              edited++;
-            })
-            .catch(() => {});
+          try {
+            await repostCard(message, embeds);
+            reposted++;
+            await sleep(REPOST_DELAY_MS);
+          } catch (err) {
+            // Не смогли переотправить — оставляем старое сообщение как есть.
+            console.log(`  [!] Не удалось обновить карточку: ${err.message}`);
+          }
         }
       } catch {
         // Канал мог быть удалён/без прав — пропускаем.
@@ -273,15 +332,15 @@ async function refreshAll(client, guild) {
     refreshInFlight = false;
   }
 
-  if (edited) console.log(`  [i] Обновлены аватарки в карточках: ${edited}`);
+  if (reposted) console.log(`  [i] Обновлены аватарки в карточках: ${reposted}`);
 
   if (refreshQueuedGuild) {
     const next = refreshQueuedGuild;
     refreshQueuedGuild = null;
-    return edited + (await refreshAll(client, next));
+    return reposted + (await refreshAll(client, next));
   }
 
-  return edited;
+  return reposted;
 }
 
 module.exports = {
