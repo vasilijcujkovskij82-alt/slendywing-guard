@@ -203,6 +203,8 @@ async function repostCard(message, embeds) {
     embeds,
     components: rawComponents(message),
     allowedMentions: { parse: [] },
+    // Без пуш-уведомлений: переотправка нужна только ради картинки.
+    flags: MessageFlags.SuppressNotifications,
   };
 
   if (message.content) payload.content = message.content;
