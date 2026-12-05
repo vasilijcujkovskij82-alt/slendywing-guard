@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { Client, GatewayIntentBits, ChannelType, PermissionFlagsBits, MessageFlags, EmbedBuilder, MessageType, Routes } = require('discord.js');
 const nav = require('./navigation'); // тексты перечитываются из content.json на лету
 const emojis = require('./emojis');  // :name: -> <:name:id> для эмодзи с других серверов
@@ -12,6 +13,7 @@ const games = require('./games');     // каталог игр (/игры)
 const achievements = require('./achievements'); // меню достижений (/достижение)
 const review = require('./review');   // проверка достижений (/првдостижений)
 const pred = require('./pred');       // выдача предупреждений (/пред)
+const republish = require('./republish'); // переотправка карточек по кнопке на сайте
 
 // ---------------------------------------------------------------------------
 // Настройки сервера SlendyWing
@@ -930,6 +932,34 @@ client.login(TOKEN).catch((err) => {
 // ---------------------------------------------------------------------------
 const PORT = process.env.PORT;
 
+function readJsonBody(req, limit = 1_000_000) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > limit) {
+        reject(new Error('Слишком большой запрос'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(body || '{}'));
+      } catch {
+        reject(new Error('Некорректный JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function isBotAuthorized(req) {
+  const expected = `Bot ${TOKEN}`;
+  const received = String(req.headers.authorization || '');
+  if (!TOKEN || received.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(received), Buffer.from(expected));
+}
+
 if (PORT) {
   const http = require('node:http');
 
@@ -937,6 +967,36 @@ if (PORT) {
     .createServer(async (req, res) => {
       try {
         const url = new URL(req.url || '/', 'http://localhost');
+
+        // Переотправка карточек по кнопке из редактора на сайте.
+        if (
+          (req.method === 'POST' && url.pathname === '/api/republish') ||
+          (req.method === 'GET' && url.pathname.startsWith('/api/republish/'))
+        ) {
+          if (!isBotAuthorized(req)) {
+            res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Нет доступа' }));
+            return;
+          }
+
+          if (req.method === 'POST') {
+            const data = await readJsonBody(req);
+            const jobId = republish.start(client, resolveGuild(), String(data.command || ''));
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: true, jobId }));
+            return;
+          }
+
+          const jobId = url.pathname.slice('/api/republish/'.length);
+          const job = republish.get(jobId);
+          res.writeHead(job ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(
+            JSON.stringify(
+              job ? { ok: true, ...job } : { ok: false, error: 'Задача не найдена' }
+            )
+          );
+          return;
+        }
 
         // Живая аватарка для миниатюр: всегда текущая аватарка бота (GIF/PNG).
         if (
