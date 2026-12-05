@@ -3,16 +3,14 @@
 // Аватарки SlendyWing для карточек.
 //
 // Требования:
-//   1. Иконка автора — текущая иконка сервера, поэтому меняется вместе с ней.
-//      Если иконки сервера нет — статичный PNG из репозитория (по хешу файла).
-//   2. Аватарка (миниатюра) — живая иконка сервера, с поддержкой GIF.
-//      Ссылка берётся через guild.iconURL() в момент вызова команды,
-//      поэтому новые карточки всегда показывают актуальную иконку.
-//      Если иконки сервера нет — показываем заглушку.
+//   1. Миниатюра — фиксированная анимированная иконка из assets/ (GIF).
+//   2. Иконка автора — статичный PNG из assets/, не меняется.
+//   3. Обе ссылки ведут на raw GitHub и версионируются по хешу файла,
+//      поэтому обновлять/переотправлять карточки не нужно: при замене
+//      файла хеш в ссылке меняется сам, и Discord показывает новую картинку.
 //
 // Как устроено:
-//   • thumbnail() каждый раз вычисляет прямой URL иконки сервера
-//     (cdn.discordapp.com/icons/<guild>/<hash>.gif|png?size=256);
+//   • thumbnail() и authorIcon() не зависят от иконки сервера;
 //   • старые карточки не переотправляются и не редактируются автоматически;
 //   • /avatar.png и /avatar.gif остаются для уже отправленных карточек.
 
@@ -25,6 +23,8 @@ const REPO_RAW =
   'https://raw.githubusercontent.com/vasilijcujkovskij82-alt/slendywing-guard/main/assets';
 const AUTHOR_FILE = 'slendywing-avatar.png';
 const AUTHOR_PATH = path.join(__dirname, 'assets', AUTHOR_FILE);
+const ICON_FILE = 'slendywing-icon.gif';
+const ICON_PATH = path.join(__dirname, 'assets', ICON_FILE);
 const FALLBACK_GUILD_ID = '1283395341881835581';
 // Заглушка, если у сервера нет иконки.
 const PLACEHOLDER_ICON = 'https://cdn.discordapp.com/embed/avatars/0.png';
@@ -49,31 +49,39 @@ function withTimeout(promise, ms) {
   ]);
 }
 
-// Версия файла иконки автора: меняется вместе с содержимым файла,
-// поэтому Discord не показывает старую картинку из кэша.
-let authorVersionCache = { mtimeMs: -1, version: '' };
+// Версия файла: меняется вместе с содержимым, поэтому Discord
+// не показывает старую картинку из кэша.
+const fileVersionCache = new Map();
 
-function authorVersion() {
+function fileVersion(filePath) {
   try {
-    const { mtimeMs } = fs.statSync(AUTHOR_PATH);
-    if (mtimeMs !== authorVersionCache.mtimeMs) {
-      const data = fs.readFileSync(AUTHOR_PATH);
-      const version = crypto.createHash('sha256').update(data).digest('hex').slice(0, 12);
-      authorVersionCache = { mtimeMs, version };
-    }
+    const { mtimeMs } = fs.statSync(filePath);
+    const cached = fileVersionCache.get(filePath);
+    if (cached && cached.mtimeMs === mtimeMs) return cached.version;
+
+    const data = fs.readFileSync(filePath);
+    const version = crypto.createHash('sha256').update(data).digest('hex').slice(0, 12);
+    fileVersionCache.set(filePath, { mtimeMs, version });
+    return version;
   } catch {
-    authorVersionCache = { mtimeMs: -1, version: '' };
+    fileVersionCache.delete(filePath);
+    return '';
   }
-  return authorVersionCache.version;
 }
 
-// Статичная иконка автора из assets/ — запасной вариант,
-// если у сервера нет своей иконки. ?v=<хеш> обновляет ссылку при замене файла.
+function fileUrl(fileName, filePath) {
+  const version = fileVersion(filePath);
+  return version ? `${REPO_RAW}/${fileName}?v=${version}` : `${REPO_RAW}/${fileName}`;
+}
+
+// Статичная иконка автора из assets/.
 function authorFileIcon() {
-  const version = authorVersion();
-  return version
-    ? `${REPO_RAW}/${AUTHOR_FILE}?v=${version}`
-    : `${REPO_RAW}/${AUTHOR_FILE}`;
+  return fileUrl(AUTHOR_FILE, AUTHOR_PATH);
+}
+
+// Фиксированная анимированная миниатюра из assets/.
+function iconFileUrl() {
+  return fileUrl(ICON_FILE, ICON_PATH);
 }
 
 function publicBaseUrl() {
@@ -107,17 +115,15 @@ function serverIcon(guild) {
   return guildIconUrl(guild) || PLACEHOLDER_ICON;
 }
 
-// Иконка автора — та же живая иконка сервера, поэтому меняется вместе с ней.
-// Если иконки сервера нет — статичная SW-иконка из assets/.
-function authorIcon(context) {
-  return guildIconUrl(guildFor(context?.client, context?.guild)) || authorFileIcon();
+// Иконка автора — фиксированный статичный PNG из assets/.
+// Параметр context оставлен для совместимости со старыми вызовами.
+function authorIcon() {
+  return authorFileIcon();
 }
 
-// Миниатюра карточки: прямой URL иконки сервера (GIF или PNG).
-// guild.iconURL() возвращает ссылку с хешем иконки, так что Discord
-// не путает её со старой. Заглушка — если иконки нет.
-function thumbnail(context) {
-  return serverIcon(guildFor(context?.client, context?.guild));
+// Миниатюра карточки — фиксированный анимированный GIF из assets/.
+function thumbnail() {
+  return iconFileUrl();
 }
 
 function guildFor(client, guild) {
@@ -195,7 +201,7 @@ async function serveAvatar(req, res, client, guild) {
 function isAvatarUrl(url, client, guild) {
   if (typeof url !== 'string' || !url) return false;
   if (url.includes('/avatar.png') || url.includes('/avatar.gif')) return true;
-  if (url.includes(AUTHOR_FILE)) return true;
+  if (url.includes(AUTHOR_FILE) || url.includes(ICON_FILE)) return true;
 
   const botId = client?.user?.id;
   if (botId && url.includes(`/avatars/${botId}/`)) return true;
@@ -322,6 +328,7 @@ module.exports = {
   authorIcon,
   authorFileIcon,
   thumbnail,
+  iconFileUrl,
   serverIcon,
   userAvatarUrl,
   guildIconUrl,

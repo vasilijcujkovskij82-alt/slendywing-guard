@@ -18,7 +18,6 @@ const REVIEW_PATH = path.join(ROOT, 'review.json');
 const PRED_PATH = path.join(ROOT, 'pred.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PORT = 3060;
-const BOT_URL = (process.env.BOT_URL || 'https://slendywing-guard.onrender.com').replace(/\/+$/, '');
 
 const GIT = fs.existsSync('C:\\Program Files\\Git\\cmd\\git.exe')
   ? 'C:\\Program Files\\Git\\cmd\\git.exe'
@@ -754,65 +753,6 @@ const server = http.createServer((req, res) => {
       const result = commitAndPush(files, 'Update buttons via editor');
       return send(res, result.ok ? 200 : 500, JSON.stringify(result));
     });
-
-    return;
-  }
-
-  // Переотправка карточек на сервере — кнопки на сайте.
-  if (req.method === 'POST' && url.pathname === '/api/republish') {
-    let body = '';
-    req.on('data', (chunk) => {
-      body += chunk;
-      if (body.length > 100_000) req.destroy();
-    });
-
-    req.on('end', async () => {
-      let data;
-      try {
-        data = JSON.parse(body || '{}');
-      } catch {
-        return send(res, 400, JSON.stringify({ ok: false, error: 'Некорректный JSON' }));
-      }
-
-      const token = readToken();
-      if (!token) {
-        return send(res, 500, JSON.stringify({ ok: false, error: 'В .env не найден TOKEN' }));
-      }
-
-      try {
-        const upstream = await fetch(`${BOT_URL}/api/republish`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bot ${token}`,
-          },
-          body: JSON.stringify({ command: data.command }),
-          signal: AbortSignal.timeout(30000),
-        });
-        return send(res, upstream.status, await upstream.text());
-      } catch (err) {
-        return send(res, 502, JSON.stringify({ ok: false, error: `Бот недоступен: ${err.message}` }));
-      }
-    });
-
-    return;
-  }
-
-  if (req.method === 'GET' && url.pathname.startsWith('/api/republish/')) {
-    const jobId = url.pathname.slice('/api/republish/'.length);
-    const token = readToken();
-    if (!token) {
-      return send(res, 500, JSON.stringify({ ok: false, error: 'В .env не найден TOKEN' }));
-    }
-
-    fetch(`${BOT_URL}/api/republish/${encodeURIComponent(jobId)}`, {
-      headers: { Authorization: `Bot ${token}` },
-      signal: AbortSignal.timeout(30000),
-    })
-      .then(async (upstream) => send(res, upstream.status, await upstream.text()))
-      .catch((err) =>
-        send(res, 502, JSON.stringify({ ok: false, error: `Бот недоступен: ${err.message}` }))
-      );
 
     return;
   }
