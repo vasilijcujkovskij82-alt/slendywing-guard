@@ -82,7 +82,7 @@ function embedFor(interaction, text, image, { author = true } = {}) {
   if (author) {
     embed.setAuthor({
       name: data.author || '༻𝐒𝐋𝐄𝐍𝐃𝐘𝐖𝐈𝐍𝐆༺',
-      iconURL: avatars.authorIcon(),
+      iconURL: avatars.authorIcon(interaction),
     });
   }
 

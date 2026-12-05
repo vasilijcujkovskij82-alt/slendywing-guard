@@ -98,10 +98,10 @@ function rowsFrom(buttons) {
   return chunk(buttons, 5).map((group) => new ActionRowBuilder().addComponents(group));
 }
 
-function author(data) {
+function author(data, interaction) {
   return {
     name: data.author || FALLBACK.author,
-    iconURL: avatars.authorIcon(),
+    iconURL: avatars.authorIcon(interaction),
   };
 }
 
@@ -114,7 +114,7 @@ function mainView(interaction) {
 
   const embed = new EmbedBuilder()
     .setColor(parseColor(data.color))
-    .setAuthor(author(data));
+    .setAuthor(author(data, interaction));
 
   if (main.text) embed.setDescription(emojis.resolve(main.text).slice(0, 4096));
   if (main.image) embed.setImage(main.image);
@@ -139,7 +139,7 @@ function categoryView(interaction, key) {
 
   const embed = new EmbedBuilder()
     .setColor(parseColor(category.color || data.color))
-    .setAuthor(author(data));
+    .setAuthor(author(data, interaction));
 
   if (description) embed.setDescription(emojis.resolve(description).slice(0, 4096));
 

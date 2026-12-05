@@ -247,7 +247,7 @@ function mainView(interaction) {
     .setColor(parseColor(data.color))
     .setAuthor({
       name: data.author || FALLBACK.author,
-      iconURL: avatars.authorIcon(),
+      iconURL: avatars.authorIcon(interaction),
     })
     .setDescription(emojis.resolve(String(data.main?.text || FALLBACK.main.text)));
 

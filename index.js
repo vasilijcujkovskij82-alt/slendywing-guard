@@ -748,7 +748,7 @@ client.on('interactionCreate', async (interaction) => {
       const embed = new EmbedBuilder()
         .setAuthor({
           name: '༻𝐒𝐋𝐄𝐍𝐃𝐘𝐖𝐈𝐍𝐆༺',
-          iconURL: avatars.authorIcon(),
+          iconURL: avatars.authorIcon(interaction),
         })
         .setColor(isTest ? nav.TEST_SECTION_COLOR : nav.SECTION_COLOR);
 
@@ -954,7 +954,7 @@ if (PORT) {
           botTag: client.user ? client.user.tag : null,
           uptimeSec: Math.round(process.uptime()),
           avatarUrl: avatars.thumbnail({ client, guild: resolveGuild() }),
-          authorIcon: avatars.authorIcon(),
+          authorIcon: avatars.authorIcon({ client, guild: resolveGuild() }),
           guilds: client.guilds.cache.map((g) => ({ name: g.name, id: g.id })),
         };
         res.writeHead(200, {

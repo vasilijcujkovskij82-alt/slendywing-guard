@@ -3,8 +3,8 @@
 // Аватарки SlendyWing для карточек.
 //
 // Требования:
-//   1. Иконка автора — PNG из репозитория. Ссылка версионируется по хешу
-//      файла, поэтому при замене картинки Discord показывает новую.
+//   1. Иконка автора — текущая иконка сервера, поэтому меняется вместе с ней.
+//      Если иконки сервера нет — статичный PNG из репозитория (по хешу файла).
 //   2. Аватарка (миниатюра) — живая иконка сервера, с поддержкой GIF.
 //      Ссылка берётся через guild.iconURL() в момент вызова команды,
 //      поэтому новые карточки всегда показывают актуальную иконку.
@@ -67,9 +67,9 @@ function authorVersion() {
   return authorVersionCache.version;
 }
 
-// Статичная иконка автора (файл лежит в assets/).
-// ?v=<хеш> обновляет ссылку при замене файла.
-function authorIcon() {
+// Статичная иконка автора из assets/ — запасной вариант,
+// если у сервера нет своей иконки. ?v=<хеш> обновляет ссылку при замене файла.
+function authorFileIcon() {
   const version = authorVersion();
   return version
     ? `${REPO_RAW}/${AUTHOR_FILE}?v=${version}`
@@ -105,6 +105,12 @@ function userAvatarUrl(user) {
 // поэтому новые карточки получают актуальный URL без перезапуска бота.
 function serverIcon(guild) {
   return guildIconUrl(guild) || PLACEHOLDER_ICON;
+}
+
+// Иконка автора — та же живая иконка сервера, поэтому меняется вместе с ней.
+// Если иконки сервера нет — статичная SW-иконка из assets/.
+function authorIcon(context) {
+  return guildIconUrl(guildFor(context?.client, context?.guild)) || authorFileIcon();
 }
 
 // Миниатюра карточки: прямой URL иконки сервера (GIF или PNG).
@@ -189,6 +195,7 @@ async function serveAvatar(req, res, client, guild) {
 function isAvatarUrl(url, client, guild) {
   if (typeof url !== 'string' || !url) return false;
   if (url.includes('/avatar.png') || url.includes('/avatar.gif')) return true;
+  if (url.includes(AUTHOR_FILE)) return true;
 
   const botId = client?.user?.id;
   if (botId && url.includes(`/avatars/${botId}/`)) return true;
@@ -266,11 +273,15 @@ async function refreshAll(client, guild) {
 
             const author = json.author;
             const icon = author?.icon_url;
-            if (icon && isAvatarUrl(icon, client, guild) && icon !== authorIcon()) {
+            if (
+              icon &&
+              isAvatarUrl(icon, client, guild) &&
+              icon !== authorIcon({ client, guild })
+            ) {
               builder.setAuthor({
                 name: author.name,
                 url: author.url || undefined,
-                iconURL: authorIcon(),
+                iconURL: authorIcon({ client, guild }),
               });
               embedChanged = true;
             }
@@ -309,6 +320,7 @@ async function refreshAll(client, guild) {
 
 module.exports = {
   authorIcon,
+  authorFileIcon,
   thumbnail,
   serverIcon,
   userAvatarUrl,

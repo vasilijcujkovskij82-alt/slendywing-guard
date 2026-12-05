@@ -91,10 +91,10 @@ function linkRow(data) {
   return button ? new ActionRowBuilder().addComponents(button) : null;
 }
 
-function author(data) {
+function author(data, interaction) {
   return {
     name: data.author || FALLBACK.author,
-    iconURL: avatars.authorIcon(),
+    iconURL: avatars.authorIcon(interaction),
   };
 }
 
@@ -107,7 +107,7 @@ function mainView(interaction) {
 
   const embed = new EmbedBuilder()
     .setColor(parseColor(data.color))
-    .setAuthor(author(data));
+    .setAuthor(author(data, interaction));
 
   if (main.text) embed.setDescription(emojis.resolve(main.text).slice(0, 4096));
 
