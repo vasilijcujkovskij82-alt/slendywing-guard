@@ -193,6 +193,9 @@ function convertAvatar(inputPath, workDir) {
     palette,
   ]);
   if (!paletteStep.ok) {
+    if (/Invalid data found|Error opening input/i.test(paletteStep.out)) {
+      throw new Error('Не удалось распознать картинку. Загрузи PNG, JPG, GIF или WebP.');
+    }
     throw new Error(`ffmpeg не смог разобрать картинку: ${paletteStep.out || 'неизвестная ошибка'}`);
   }
 
