@@ -5,10 +5,17 @@
 
 const http = require('node:http');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
+const ASSETS_DIR = path.join(ROOT, 'assets');
+const AVATAR_ICON_PATH = path.join(ASSETS_DIR, 'slendywing-icon.gif');
+const AVATAR_AUTHOR_PATH = path.join(ASSETS_DIR, 'slendywing-avatar.png');
+const MAX_AVATAR_BYTES = 20 * 1024 * 1024;
+const MAX_AVATAR_GIF_BYTES = 12 * 1024 * 1024;
+const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const CONTENT_PATH = path.join(ROOT, 'content.json');
 const ROLES_PATH = path.join(ROOT, 'roles.json');
 const ADS_PATH = path.join(ROOT, 'ads.json');
@@ -142,6 +149,103 @@ function commitAndPush(files, message) {
   return { ok: true, message: 'Сохранено и отправлено. Render обновится через ~1–2 минуты.' };
 }
 
+// ---------------------------------------------------------------------------
+// Аватарка: из загруженной картинки делаем GIF для миниатюры
+// и PNG (первый кадр) для статичной иконки автора.
+// ---------------------------------------------------------------------------
+function fileSize(filePath) {
+  try {
+    return fs.statSync(filePath).size;
+  } catch {
+    return 0;
+  }
+}
+
+function runFfmpeg(args) {
+  const result = spawnSync(FFMPEG, args, {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 120_000,
+  });
+  return {
+    ok: result.status === 0,
+    out: result.error?.code === 'ENOENT'
+      ? 'ffmpeg не найден в PATH. Установи ffmpeg и перезапусти редактор.'
+      : `${result.stdout || ''}${result.stderr || ''}${result.error ? result.error.message : ''}`.trim(),
+  };
+}
+
+function convertAvatar(inputPath, workDir) {
+  const palette = path.join(workDir, 'palette.png');
+  const outGif = path.join(workDir, 'icon.gif');
+  const outPng = path.join(workDir, 'author.png');
+
+  const paletteStep = runFfmpeg([
+    '-y',
+    '-v',
+    'error',
+    '-i',
+    inputPath,
+    '-t',
+    '10',
+    '-vf',
+    'fps=10,scale=256:256:flags=lanczos,palettegen=stats_mode=diff',
+    palette,
+  ]);
+  if (!paletteStep.ok) {
+    throw new Error(`ffmpeg не смог разобрать картинку: ${paletteStep.out || 'неизвестная ошибка'}`);
+  }
+
+  const gifStep = runFfmpeg([
+    '-y',
+    '-v',
+    'error',
+    '-i',
+    inputPath,
+    '-i',
+    palette,
+    '-t',
+    '10',
+    '-lavfi',
+    'fps=10,scale=256:256:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle',
+    outGif,
+  ]);
+  if (!gifStep.ok) {
+    throw new Error(`ffmpeg не смог собрать GIF: ${gifStep.out || 'неизвестная ошибка'}`);
+  }
+
+  const pngStep = runFfmpeg([
+    '-y',
+    '-v',
+    'error',
+    '-i',
+    inputPath,
+    '-frames:v',
+    '1',
+    '-vf',
+    'scale=256:256:flags=lanczos',
+    '-pix_fmt',
+    'rgba',
+    outPng,
+  ]);
+  if (!pngStep.ok) {
+    throw new Error(`ffmpeg не смог собрать PNG: ${pngStep.out || 'неизвестная ошибка'}`);
+  }
+
+  if (fileSize(outGif) < 100) throw new Error('Получился пустой GIF — проверь картинку.');
+  if (fileSize(outPng) < 100) throw new Error('Получился пустой PNG — проверь картинку.');
+  if (fileSize(outGif) > MAX_AVATAR_GIF_BYTES) {
+    throw new Error('GIF получился слишком большим. Загрузи картинку покороче или проще.');
+  }
+
+  return { outGif, outPng };
+}
+
+function safeInputExtension(name) {
+  const ext = path.extname(String(name || '')).toLowerCase();
+  return /^\.(png|jpe?g|gif|webp|bmp|avif|tiff?)$/.test(ext) ? ext : '.bin';
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
 
@@ -156,6 +260,42 @@ const server = http.createServer((req, res) => {
     } catch (err) {
       return send(res, 500, JSON.stringify({ ok: false, error: err.message }));
     }
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/avatar') {
+    return send(
+      res,
+      200,
+      JSON.stringify({
+        ok: true,
+        icon: '/avatar/icon.gif',
+        author: '/avatar/author.png',
+        iconBytes: fileSize(AVATAR_ICON_PATH),
+        authorBytes: fileSize(AVATAR_AUTHOR_PATH),
+      })
+    );
+  }
+
+  if (
+    req.method === 'GET' &&
+    (url.pathname === '/avatar/icon.gif' || url.pathname === '/avatar/author.png')
+  ) {
+    const isIcon = url.pathname === '/avatar/icon.gif';
+    const filePath = isIcon ? AVATAR_ICON_PATH : AVATAR_AUTHOR_PATH;
+
+    try {
+      const data = fs.readFileSync(filePath);
+      res.writeHead(200, {
+        'Content-Type': isIcon ? 'image/gif' : 'image/png',
+        'Content-Length': data.length,
+        'Cache-Control': 'no-store',
+      });
+      res.end(data);
+    } catch (err) {
+      send(res, 404, JSON.stringify({ ok: false, error: err.message }));
+    }
+
+    return;
   }
 
   if (req.method === 'GET' && url.pathname === '/api/emojis') {
@@ -694,6 +834,89 @@ const server = http.createServer((req, res) => {
 
       const result = commitAndPush(['pred.json'], 'Update warnings via editor');
       return send(res, result.ok ? 200 : 500, JSON.stringify(result));
+    });
+
+    return;
+  }
+
+  // Загрузка новой аватарки: одна картинка → GIF (миниатюра) + PNG (автор).
+  // Редактор конвертирует её локально, коммитит и пушит assets/.
+  if (req.method === 'POST' && url.pathname === '/api/avatar') {
+    let body = '';
+    let tooLarge = false;
+
+    req.on('data', (chunk) => {
+      if (tooLarge) return;
+      body += chunk;
+      if (body.length > 30_000_000) {
+        tooLarge = true;
+        body = '';
+      }
+    });
+
+    req.on('end', () => {
+      if (tooLarge) {
+        return send(res, 413, JSON.stringify({ ok: false, error: 'Файл слишком большой (максимум 20 МБ).' }));
+      }
+
+      let data;
+      try {
+        data = JSON.parse(body || '{}');
+      } catch {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Некорректный JSON' }));
+      }
+
+      const raw = String(data?.data || '');
+      const match = raw.match(/^data:[^;]+;base64,(.*)$/s);
+      const base64 = match ? match[1] : raw;
+      if (!base64) {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Не выбрана картинка.' }));
+      }
+
+      let buffer;
+      try {
+        buffer = Buffer.from(base64, 'base64');
+      } catch {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Не удалось прочитать файл.' }));
+      }
+
+      if (!buffer.length) {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Пустой файл.' }));
+      }
+      if (buffer.length > MAX_AVATAR_BYTES) {
+        return send(res, 413, JSON.stringify({ ok: false, error: 'Файл больше 20 МБ.' }));
+      }
+
+      const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sw-avatar-'));
+      const inputPath = path.join(workDir, `input${safeInputExtension(data?.name)}`);
+
+      try {
+        fs.writeFileSync(inputPath, buffer);
+        const { outGif, outPng } = convertAvatar(inputPath, workDir);
+
+        if (!fs.existsSync(ASSETS_DIR)) fs.mkdirSync(ASSETS_DIR, { recursive: true });
+        fs.copyFileSync(outGif, AVATAR_ICON_PATH);
+        fs.copyFileSync(outPng, AVATAR_AUTHOR_PATH);
+
+        const result = commitAndPush(
+          ['assets/slendywing-icon.gif', 'assets/slendywing-avatar.png'],
+          'Update card avatar via editor'
+        );
+
+        return send(
+          res,
+          result.ok ? 200 : 500,
+          JSON.stringify({
+            ...result,
+            iconBytes: fileSize(AVATAR_ICON_PATH),
+            authorBytes: fileSize(AVATAR_AUTHOR_PATH),
+          })
+        );
+      } catch (err) {
+        return send(res, 400, JSON.stringify({ ok: false, error: err.message }));
+      } finally {
+        fs.rmSync(workDir, { recursive: true, force: true });
+      }
     });
 
     return;

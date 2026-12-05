@@ -7,6 +7,7 @@
 <style>
   :root { --bg:#1e1f22; --panel:#2b2d31; --panel2:#313338; --line:#3f4147; --text:#e6e6e6; --dim:#9aa0a6; --accent:#5865f2; }
   * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 "Segoe UI",system-ui,sans-serif; }
   header { position:sticky; top:0; z-index:5; background:#232428; border-bottom:1px solid var(--line); padding:12px 20px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
   header h1 { font-size:16px; margin:0; font-weight:600; }
@@ -50,6 +51,11 @@
   .mini { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:8px; }
   .mini .row { margin-bottom:8px; }
   .mini .btn { padding:6px 10px; font-size:12px; }
+  input[type=file] { width:100%; background:var(--panel2); border:1px solid var(--line); border-radius:6px; color:var(--text); padding:8px 10px; font-size:13px; }
+  .avatar-preview { display:flex; align-items:center; justify-content:center; width:160px; height:160px; border:1px solid var(--line); border-radius:12px; background:var(--panel2); overflow:hidden; object-fit:cover; }
+  .avatar-preview img { width:100%; height:100%; object-fit:cover; }
+  .avatar-author { width:72px !important; height:72px !important; border-radius:50%; }
+  .avatar-picked { margin-top:10px; }
 </style>
 </head>
 <body>
@@ -68,6 +74,7 @@
     <button class="tab" data-tab="ach" type="button">Достижения</button>
     <button class="tab" data-tab="review" type="button">Проверка достижений</button>
     <button class="tab" data-tab="pred" type="button">Предупреждения</button>
+    <button class="tab" data-tab="avatar" type="button">Аватарка</button>
   </div>
   <span id="status" class="status"></span>
   <button class="btn" id="addBtn" type="button">+ Раздел</button>
@@ -751,6 +758,41 @@
       </div>
     </div>
   </div>
+
+  <div id="avatarPanel" hidden>
+    <div class="card">
+      <h2>Аватарка во всех командах</h2>
+      <div class="grid">
+        <div class="row">
+          <label>Миниатюра карточек</label>
+          <div class="avatar-preview">
+            <img id="avatarIconPreview" src="/avatar/icon.gif" alt="Миниатюра">
+          </div>
+        </div>
+        <div class="row">
+          <label>Иконка автора</label>
+          <div class="avatar-preview">
+            <img id="avatarAuthorPreview" class="avatar-author" src="/avatar/author.png" alt="Автор">
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <label>Новая картинка (PNG, JPG, GIF или WebP)</label>
+        <input type="file" id="avatarFile" accept="image/*">
+        <img id="avatarPickedPreview" class="avatar-preview avatar-picked" hidden alt="Выбранная картинка">
+      </div>
+      <div class="row">
+        <button class="btn primary" id="avatarUploadBtn" type="button">Загрузить аватарку</button>
+      </div>
+      <div class="hint">
+        Одна картинка станет миниатюрой и иконкой автора во всех командах и кнопках.
+        Если она анимированная — миниатюра будет двигаться, а иконка автора останется
+        статичной (первый кадр). После загрузки Render обновится через ~1–2 минуты,
+        новые карточки сразу получат новую аватарку. Уже отправленные карточки
+        останутся с прежней картинкой.
+      </div>
+    </div>
+  </div>
 </main>
 
 <script>
@@ -788,6 +830,7 @@ function switchTab(tab) {
   document.getElementById('achPanel').hidden = tab !== 'ach';
   document.getElementById('reviewPanel').hidden = tab !== 'review';
   document.getElementById('predPanel').hidden = tab !== 'pred';
+  document.getElementById('avatarPanel').hidden = tab !== 'avatar';
   document.getElementById('addBtn').hidden = tab !== 'nav';
   document.querySelectorAll('.tab').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
 
@@ -835,6 +878,7 @@ function switchTab(tab) {
       setStatus('Предупреждения загружены', 'ok');
     }
   }
+  if (tab === 'avatar') refreshAvatarPreviews();
 }
 
 document.querySelectorAll('.tab').forEach((btn) => {
@@ -3069,9 +3113,116 @@ document.getElementById('emojiFilter').addEventListener('input', (event) => {
 });
 
 // ---------------------------------------------------------------------------
+// Аватарка
+// ---------------------------------------------------------------------------
+let avatarPickedUrl = null;
+
+function refreshAvatarPreviews() {
+  const t = Date.now();
+  const icon = document.getElementById('avatarIconPreview');
+  const author = document.getElementById('avatarAuthorPreview');
+  if (icon) icon.src = '/avatar/icon.gif?t=' + t;
+  if (author) author.src = '/avatar/author.png?t=' + t;
+}
+
+function resetAvatarPicked() {
+  const input = document.getElementById('avatarFile');
+  const preview = document.getElementById('avatarPickedPreview');
+  if (input) input.value = '';
+  if (preview) {
+    preview.hidden = true;
+    preview.removeAttribute('src');
+  }
+  if (avatarPickedUrl) {
+    URL.revokeObjectURL(avatarPickedUrl);
+    avatarPickedUrl = null;
+  }
+}
+
+function readFileBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || '');
+      const comma = text.indexOf(',');
+      resolve(comma >= 0 ? text.slice(comma + 1) : text);
+    };
+    reader.onerror = () => reject(new Error('Не удалось прочитать файл.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadAvatar() {
+  const input = document.getElementById('avatarFile');
+  const file = input?.files?.[0];
+  if (!file) {
+    setStatus('Сначала выбери картинку.', 'err');
+    return;
+  }
+  if (file.size > 20 * 1024 * 1024) {
+    setStatus('Файл больше 20 МБ — выбери картинку поменьше.', 'err');
+    return;
+  }
+
+  const saveBtn = document.getElementById('saveBtn');
+  const uploadBtn = document.getElementById('avatarUploadBtn');
+  saveBtn.disabled = true;
+  if (uploadBtn) uploadBtn.disabled = true;
+  setStatus('Загружаю и конвертирую аватарку…');
+
+  try {
+    const data = await readFileBase64(file);
+    const res = await fetch('/api/avatar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: file.name, data }),
+    });
+    const result = await res.json().catch(() => ({ ok: false, error: 'Сервер вернул не JSON.' }));
+
+    if (!result.ok) throw new Error(result.error || 'не удалось обновить аватарку');
+
+    resetAvatarPicked();
+    refreshAvatarPreviews();
+    setStatus(result.message || 'Аватарка обновлена.', 'ok');
+  } catch (err) {
+    setStatus('Ошибка: ' + err.message, 'err');
+  } finally {
+    saveBtn.disabled = false;
+    if (uploadBtn) uploadBtn.disabled = false;
+  }
+}
+
+document.getElementById('avatarFile').addEventListener('change', (event) => {
+  const file = event.target.files?.[0];
+  const preview = document.getElementById('avatarPickedPreview');
+
+  if (avatarPickedUrl) {
+    URL.revokeObjectURL(avatarPickedUrl);
+    avatarPickedUrl = null;
+  }
+
+  if (!file) {
+    preview.hidden = true;
+    preview.removeAttribute('src');
+    return;
+  }
+
+  avatarPickedUrl = URL.createObjectURL(file);
+  preview.src = avatarPickedUrl;
+  preview.hidden = false;
+});
+
+document.getElementById('avatarUploadBtn').addEventListener('click', uploadAvatar);
+
+// ---------------------------------------------------------------------------
 // Сохранение
 // ---------------------------------------------------------------------------
 document.getElementById('saveBtn').addEventListener('click', async () => {
+  if (activeTab === 'avatar') {
+    await uploadAvatar();
+    return;
+  }
+
   if (activeTab === 'buttons') {
     await saveButtons();
     return;
