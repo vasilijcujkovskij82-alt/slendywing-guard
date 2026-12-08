@@ -84,6 +84,13 @@ function iconFileUrl() {
   return fileUrl(ICON_FILE, ICON_PATH);
 }
 
+// Ссылка на любой файл из assets/ с версией по хешу.
+function assetUrl(fileName) {
+  const name = path.basename(String(fileName || ''));
+  if (!name) return '';
+  return fileUrl(name, path.join(__dirname, 'assets', name));
+}
+
 function publicBaseUrl() {
   const external = String(process.env.RENDER_EXTERNAL_URL || '')
     .trim()
@@ -329,6 +336,7 @@ module.exports = {
   authorFileIcon,
   thumbnail,
   iconFileUrl,
+  assetUrl,
   serverIcon,
   userAvatarUrl,
   guildIconUrl,

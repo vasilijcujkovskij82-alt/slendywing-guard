@@ -12,6 +12,7 @@ const games = require('./games');     // каталог игр (/игры)
 const achievements = require('./achievements'); // меню достижений (/достижение)
 const review = require('./review');   // проверка достижений (/првдостижений)
 const pred = require('./pred');       // выдача предупреждений (/пред)
+const search = require('./search');   // поиск тимейтов (/поиск)
 
 // ---------------------------------------------------------------------------
 // Настройки сервера SlendyWing
@@ -180,6 +181,11 @@ const COMMANDS = [
   {
     name: 'првдостижений',
     description: 'Отправить меню проверки достижений в этот канал',
+    defaultMemberPermissions: '0',
+  },
+  {
+    name: 'поиск',
+    description: 'Отправить меню поиска тимейтов в этот канал',
     defaultMemberPermissions: '0',
   },
   {
@@ -534,6 +540,26 @@ client.on('interactionCreate', async (interaction) => {
       return;
     }
 
+    // search:create — открыть окно поиска тимейтов
+    if (id === 'search:create') {
+      try {
+        await search.openModal(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка окна поиска тимейтов: ${err.message}`);
+      }
+      return;
+    }
+
+    // search:delete:<id автора> — удалить объявление (автор или модератор)
+    if (id.startsWith('search:delete:')) {
+      try {
+        await search.deletePost(interaction, id.slice('search:delete:'.length));
+      } catch (err) {
+        console.log(`  [!] Ошибка удаления поиска тимейтов: ${err.message}`);
+      }
+      return;
+    }
+
     // rwcreate — открыть выбор игры и достижения
     if (id === 'rwcreate') {
       try {
@@ -718,6 +744,15 @@ client.on('interactionCreate', async (interaction) => {
       return;
     }
 
+    if (interaction.customId === 'search:modal') {
+      try {
+        await search.submitPost(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка публикации поиска тимейтов: ${err.message}`);
+      }
+      return;
+    }
+
     if (interaction.customId.startsWith('rwmodal')) {
       try {
         await review.submitPost(interaction);
@@ -797,6 +832,13 @@ client.on('interactionCreate', async (interaction) => {
       // Карточка проверки достижений — обычным сообщением, чтобы кнопкой могли пользоваться все
       await interaction.reply({ content: 'Меню проверки достижений отправлено 👇', flags: MessageFlags.Ephemeral });
       await interaction.channel.send(review.mainView(interaction));
+      return;
+    }
+
+    if (interaction.commandName === 'поиск') {
+      // Карточка поиска тимейтов — обычным сообщением, чтобы кнопкой могли пользоваться все
+      await interaction.reply({ content: 'Меню поиска тимейтов отправлено 👇', flags: MessageFlags.Ephemeral });
+      await interaction.channel.send(search.mainView(interaction));
       return;
     }
 
