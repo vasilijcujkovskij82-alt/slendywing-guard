@@ -26,6 +26,8 @@ const avatars = require('./avatar');
 const COLOR = 0x262b64;
 const AUTHOR = '༻𝐒𝐋𝐄𝐍𝐃𝐘𝐖𝐈𝐍𝐆༺';
 const BANNER_FILE = 'search-banner.png';
+// Роль, которую пингуем в каждом объявлении.
+const SEARCH_ROLE_ID = '1568791220505813083';
 
 const MAIN_TEXT = [
   '# ༻ПОИСК ТИМЕЙТОВ༺',
@@ -74,73 +76,24 @@ async function openModal(interaction) {
     .setCustomId('search:modal')
     .setTitle('Оформите поиск');
 
-  const name = new LabelBuilder()
-    .setLabel('Ваш ник')
+  const activity = new LabelBuilder()
+    .setLabel('Чем будете заниматься')
     .setTextInputComponent(
       new TextInputBuilder()
-        .setCustomId('search_name')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setMaxLength(100)
-        .setPlaceholder('Как к тебе обращаться')
-    );
-
-  const game = new LabelBuilder()
-    .setLabel('Игра / занятие')
-    .setTextInputComponent(
-      new TextInputBuilder()
-        .setCustomId('search_game')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setMaxLength(100)
-        .setPlaceholder('Например: Roblox, Minecraft, CS2')
-    );
-
-  const description = new LabelBuilder()
-    .setLabel('Описание')
-    .setTextInputComponent(
-      new TextInputBuilder()
-        .setCustomId('search_desc')
+        .setCustomId('search_activity')
         .setStyle(TextInputStyle.Paragraph)
         .setRequired(true)
         .setMaxLength(1000)
-        .setPlaceholder('Кого ищешь, когда играешь, требования')
+        .setPlaceholder('Подробнее чем вы будете заниматься')
     );
 
-  const contact = new LabelBuilder()
-    .setLabel('Контакт / ссылка')
-    .setTextInputComponent(
-      new TextInputBuilder()
-        .setCustomId('search_contact')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(false)
-        .setMaxLength(300)
-        .setPlaceholder('Необязательно: Discord, сервер или ссылка')
-    );
-
-  modal.addComponents(name, game, description, contact);
+  modal.addComponents(activity);
   await interaction.showModal(modal);
 }
 
 // ---------------------------------------------------------------------------
 // Публикация объявления
 // ---------------------------------------------------------------------------
-function displayNameOf(interaction) {
-  const user = interaction.user;
-  const member = interaction.member;
-  return member?.displayName || user?.username || 'участник';
-}
-
-function avatarOf(interaction) {
-  const user = interaction.user;
-  const member = interaction.member;
-  return (
-    member?.displayAvatarURL?.({ size: 128 }) ||
-    user?.displayAvatarURL?.({ size: 128 }) ||
-    null
-  );
-}
-
 function deleteButton(authorId) {
   return new ButtonBuilder()
     .setCustomId(`search:delete:${authorId}`)
@@ -150,44 +103,36 @@ function deleteButton(authorId) {
 
 function publicationView(interaction, values) {
   const user = interaction.user;
-  const displayName = displayNameOf(interaction);
-  const avatar = avatarOf(interaction);
-
-  const lines = [
-    `## 𝄢👤│ ${values.name}`,
-    `> **Игра / занятие:** ${values.game}`,
-    '',
-    values.description,
-  ];
-  if (values.contact) lines.push('', `> **Контакт:** ${values.contact}`);
+  const activity = String(values.activity || '')
+    .replace(/\s*\n+\s*/g, ' ')
+    .trim();
 
   const embed = new EmbedBuilder()
     .setColor(COLOR)
-    .setAuthor({
-      name: displayName,
-      iconURL: avatar || undefined,
-      url: user?.id ? `https://discord.com/users/${user.id}` : undefined,
-    })
-    .setDescription(emojis.resolve(lines.join('\n')).slice(0, 4096))
-    .setFooter({ text: 'Поиск тимейтов • SlendyWing' })
-    .setTimestamp();
+    .setDescription(
+      emojis
+        .resolve(`## 𝄢 👤 │ <@${user.id}>\n## 𝄢 👤 │ ${activity}`)
+        .slice(0, 4096)
+    );
 
   return {
+    content: `# ༻ 🟣 │ <@&${SEARCH_ROLE_ID}>`,
     embeds: [embed],
     components: [new ActionRowBuilder().addComponents(deleteButton(user.id))],
-    allowedMentions: { parse: [] },
+    allowedMentions: {
+      parse: [],
+      roles: [SEARCH_ROLE_ID],
+      repliedUser: false,
+    },
   };
 }
 
 async function submitPost(interaction) {
-  const name = interaction.fields.getTextInputValue('search_name').trim();
-  const game = interaction.fields.getTextInputValue('search_game').trim();
-  const description = interaction.fields.getTextInputValue('search_desc').trim();
-  const contact = interaction.fields.getTextInputValue('search_contact').trim();
+  const activity = interaction.fields.getTextInputValue('search_activity').trim();
 
-  if (!name || !game || !description) {
+  if (!activity) {
     await interaction.reply({
-      content: 'Заполни ник, игру и описание.',
+      content: 'Напиши, чем будете заниматься.',
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -199,19 +144,16 @@ async function submitPost(interaction) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   try {
-    const payload = publicationView(interaction, { name, game, description, contact });
-    const options = {
-      ...payload,
-      allowedMentions: { parse: [], repliedUser: false },
-    };
+    const payload = publicationView(interaction, { activity });
 
     if (sourceMessage?.reply) {
-      await sourceMessage.reply(options);
+      await sourceMessage.reply(payload);
     } else {
       await interaction.channel.send(payload);
     }
 
-    await interaction.editReply({ content: '✅ Поиск опубликован.' });
+    // Подтверждение не показываем — сразу убираем служебный ответ.
+    await interaction.deleteReply().catch(() => {});
   } catch (err) {
     await interaction
       .editReply({ content: `Не удалось опубликовать: ${err.message}` })
