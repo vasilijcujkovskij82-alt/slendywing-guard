@@ -2,12 +2,15 @@
 
 // Поиск тимейтов (/поиск).
 //
-// /поиск -> главная карточка с кнопкой «➕»;
-// «➕»   -> окно «Чем будете заниматься»;
-// отправка -> под главной карточкой появляется объявление с пингом роли,
-//              упоминанием участника и занятием;
-// «🗑️»  -> удаление объявления автором или модератором.
+// Настройки лежат в search.json и перечитываются на лету:
+//   /поиск -> главная карточка с кнопкой «➕»;
+//   «➕»   -> окно «Чем будете заниматься»;
+//   отправка -> под главной карточкой появляется объявление с пингом роли,
+//               упоминанием участника и занятием;
+//   «🗑️»  -> удаление объявления автором или модератором.
 
+const fs = require('node:fs');
+const path = require('node:path');
 const {
   EmbedBuilder,
   ActionRowBuilder,
@@ -24,48 +27,134 @@ const {
 const emojis = require('./emojis');
 const avatars = require('./avatar');
 
-const COLOR = 0x262b64;
-const AUTHOR = '༻𝐒𝐋𝐄𝐍𝐃𝐘𝐖𝐈𝐍𝐆༺';
+const SEARCH_PATH = path.join(__dirname, 'search.json');
+const DEFAULT_COLOR = 0x262b64;
 const BANNER_FILE = 'search-banner.png';
-// Роль, которую пингуем в каждом объявлении.
-const SEARCH_ROLE_ID = '1568791220505813083';
 
-const MAIN_TEXT = [
-  '# ༻ПОИСК ТИМЕЙТОВ༺',
-  '> ### 𝄢❔│ Это система поиска тимейтов для приятного время провождение!',
-  '',
-  '> ## 𝄢 ✅ │ Для того, что бы прорекламировать, нажмите на кнопку ➕ ниже.',
-  '# ──༺༻──',
-].join('\n');
+const FALLBACK = {
+  color: '#262B64',
+  author: '༻𝐒𝐋𝐄𝐍𝐃𝐘𝐖𝐈𝐍𝐆༺',
+  main: {
+    text: [
+      '# ༻ПОИСК ТИМЕЙТОВ༺',
+      '> ### 𝄢❔│ Это система поиска тимейтов для приятного время провождение!',
+      '',
+      '> ## 𝄢 ✅ │ Для того, что бы прорекламировать, нажмите на кнопку ➕ ниже.',
+      '# ──༺༻──',
+    ].join('\n'),
+    image: BANNER_FILE,
+  },
+  button: { label: '➕' },
+  deleteButton: { emoji: '🗑️' },
+  roleId: '1568791220505813083',
+  modal: {
+    title: 'Оформите поиск',
+    activityLabel: 'Чем будете заниматься',
+    activityPlaceholder: 'Подробнее чем вы будете заниматься',
+  },
+  publication: {
+    content: '# ༻ 🟣 │ {role}',
+    text: '## 𝄢 👤 │ {member}\n## 𝄢 👤 │ {activity}',
+  },
+  moderatorRoles: [],
+  emptyText: 'Напиши, чем будете заниматься.',
+  deniedText: '❌ Удалить поиск может только автор или модератор.',
+};
+
+let cached = null;
+let cachedMtimeMs = -1;
+
+function read() {
+  let mtimeMs = -1;
+  try {
+    mtimeMs = fs.statSync(SEARCH_PATH).mtimeMs;
+  } catch {
+    return FALLBACK;
+  }
+
+  if (cached && mtimeMs === cachedMtimeMs) return cached;
+
+  try {
+    const data = JSON.parse(fs.readFileSync(SEARCH_PATH, 'utf8'));
+    if (!data || typeof data !== 'object' || !data.main) throw new Error('нет поля main');
+    cached = data;
+    cachedMtimeMs = mtimeMs;
+    return data;
+  } catch (err) {
+    console.log(`  [!] search.json не прочитан (${err.message}), использую предыдущие настройки.`);
+    return cached || FALLBACK;
+  }
+}
+
+// Цвет рамки: hex («#262B64») или RGB («38 43 100»).
+function parseColor(value, fallback = DEFAULT_COLOR) {
+  const text = String(value ?? '').trim();
+  if (!text) return fallback;
+
+  if (/^#?[0-9a-fA-F]{6}$/.test(text)) {
+    return Number.parseInt(text.replace('#', ''), 16);
+  }
+
+  const parts = text
+    .split(/[^0-9]+/)
+    .filter(Boolean)
+    .slice(0, 3);
+
+  if (parts.length === 3) {
+    const rgb = parts.map((part) => Math.max(0, Math.min(255, Number.parseInt(part, 10))));
+    if (rgb.every(Number.isFinite)) return (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
+  }
+
+  return fallback;
+}
+
+// {member}, {activity}, {role}, {username}, {displayName}
+function fillTemplate(template, values) {
+  return String(template || '').replace(
+    /\{(member|activity|role|username|displayName)\}/g,
+    (whole, key) => (values[key] == null ? '' : String(values[key]))
+  );
+}
+
+function mainImageUrl(data) {
+  const image = String(data.main?.image || '').trim();
+  if (!image) return avatars.assetUrl(BANNER_FILE);
+  if (/^https?:\/\//i.test(image)) return image;
+  return avatars.assetUrl(image);
+}
 
 // ---------------------------------------------------------------------------
 // Главная карточка
 // ---------------------------------------------------------------------------
-function createButton() {
+function createButton(label) {
   return new ButtonBuilder()
     .setCustomId('search:create')
-    .setLabel('➕')
+    .setLabel(String(label || '➕').slice(0, 80))
     .setStyle(ButtonStyle.Secondary);
 }
 
 function mainView(interaction) {
+  const data = read();
+
   const embed = new EmbedBuilder()
-    .setColor(COLOR)
+    .setColor(parseColor(data.color))
     .setAuthor({
-      name: AUTHOR,
+      name: String(data.author || FALLBACK.author).slice(0, 256),
       iconURL: avatars.authorIcon(interaction),
     })
-    .setDescription(emojis.resolve(MAIN_TEXT));
+    .setDescription(
+      emojis.resolve(String(data.main?.text || FALLBACK.main.text)).slice(0, 4096)
+    );
 
   const thumbnail = avatars.thumbnail(interaction);
   if (thumbnail) embed.setThumbnail(thumbnail);
 
-  const banner = avatars.assetUrl(BANNER_FILE);
+  const banner = mainImageUrl(data);
   if (banner) embed.setImage(banner);
 
   return {
     embeds: [embed],
-    components: [new ActionRowBuilder().addComponents(createButton())],
+    components: [new ActionRowBuilder().addComponents(createButton(data.button?.label))],
   };
 }
 
@@ -73,19 +162,28 @@ function mainView(interaction) {
 // Окно создания поиска
 // ---------------------------------------------------------------------------
 async function openModal(interaction) {
+  const data = read();
+  const modalData = data.modal || {};
+
   const modal = new ModalBuilder()
     .setCustomId('search:modal')
-    .setTitle('Оформите поиск');
+    .setTitle(String(modalData.title || FALLBACK.modal.title).slice(0, 45));
 
   const activity = new LabelBuilder()
-    .setLabel('Чем будете заниматься')
+    .setLabel(
+      String(modalData.activityLabel || FALLBACK.modal.activityLabel).slice(0, 45)
+    )
     .setTextInputComponent(
       new TextInputBuilder()
         .setCustomId('search_activity')
         .setStyle(TextInputStyle.Paragraph)
         .setRequired(true)
         .setMaxLength(1000)
-        .setPlaceholder('Подробнее чем вы будете заниматься')
+        .setPlaceholder(
+          String(
+            modalData.activityPlaceholder || FALLBACK.modal.activityPlaceholder
+          ).slice(0, 100)
+        )
     );
 
   modal.addComponents(activity);
@@ -95,45 +193,69 @@ async function openModal(interaction) {
 // ---------------------------------------------------------------------------
 // Публикация объявления
 // ---------------------------------------------------------------------------
-function deleteButton(authorId) {
+function deleteButton(data, authorId) {
   return new ButtonBuilder()
     .setCustomId(`search:delete:${authorId}`)
-    .setEmoji('🗑️')
+    .setEmoji(String(data.deleteButton?.emoji || FALLBACK.deleteButton.emoji).slice(0, 80))
     .setStyle(ButtonStyle.Danger);
 }
 
 function publicationView(interaction, values) {
+  const data = read();
   const user = interaction.user;
+  const roleId = String(data.roleId || '').trim();
   const activity = String(values.activity || '')
     .replace(/\s*\n+\s*/g, ' ')
     .trim();
 
-  const embed = new EmbedBuilder()
-    .setColor(COLOR)
-    .setDescription(
-      emojis
-        .resolve(`## 𝄢 👤 │ <@${user.id}>\n## 𝄢 👤 │ ${activity}`)
-        .slice(0, 4096)
-    );
-
-  return {
-    content: `# ༻ 🟣 │ <@&${SEARCH_ROLE_ID}>`,
-    embeds: [embed],
-    components: [new ActionRowBuilder().addComponents(deleteButton(user.id))],
-    allowedMentions: {
-      parse: [],
-      roles: [SEARCH_ROLE_ID],
-      repliedUser: false,
-    },
+  const placeholders = {
+    member: user?.id ? `<@${user.id}>` : '',
+    activity,
+    role: roleId ? `<@&${roleId}>` : '',
+    username: user?.username || '',
+    displayName: interaction.member?.displayName || user?.username || '',
   };
+
+  const content = emojis
+    .resolve(
+      fillTemplate(
+        data.publication?.content ?? FALLBACK.publication.content,
+        placeholders
+      )
+    )
+    .slice(0, 2000);
+
+  const text = emojis
+    .resolve(
+      fillTemplate(data.publication?.text ?? FALLBACK.publication.text, placeholders)
+    )
+    .slice(0, 4096);
+
+  const embed = new EmbedBuilder()
+    .setColor(parseColor(data.color))
+    .setDescription(text || FALLBACK.publication.text);
+
+  const payload = {
+    embeds: [embed],
+    components: [new ActionRowBuilder().addComponents(deleteButton(data, user.id))],
+    allowedMentions: { parse: [], repliedUser: false },
+  };
+
+  if (content) payload.content = content;
+  if (roleId) payload.allowedMentions.roles = [roleId];
+
+  return payload;
 }
 
 async function submitPost(interaction) {
+  const data = read();
   const activity = interaction.fields.getTextInputValue('search_activity').trim();
 
   if (!activity) {
     await interaction.reply({
-      content: 'Напиши, чем будете заниматься.',
+      content: emojis
+        .resolve(String(data.emptyText || FALLBACK.emptyText))
+        .slice(0, 2000),
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -174,6 +296,17 @@ function canModerate(interaction) {
   if (interaction.memberPermissions?.has?.(PermissionFlagsBits.ManageMessages)) return true;
   if (interaction.guild && interaction.guild.ownerId === interaction.user?.id) return true;
 
+  const ids = read().moderatorRoles;
+  if (Array.isArray(ids) && ids.length) {
+    const roles = member?.roles?.cache;
+    if (roles && ids.some((id) => roles.has(id))) return true;
+
+    const raw = member?._roles;
+    if (raw && ids.some((id) => (typeof raw.has === 'function' ? raw.has(id) : raw.includes?.(id)))) {
+      return true;
+    }
+  }
+
   return false;
 }
 
@@ -181,8 +314,11 @@ async function deletePost(interaction, authorId) {
   const isAuthor = interaction.user?.id === authorId;
 
   if (!isAuthor && !canModerate(interaction)) {
+    const data = read();
     await interaction.reply({
-      content: '❌ Удалить поиск может только автор или модератор.',
+      content: emojis
+        .resolve(String(data.deniedText || FALLBACK.deniedText))
+        .slice(0, 2000),
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -193,6 +329,8 @@ async function deletePost(interaction, authorId) {
 }
 
 module.exports = {
+  SEARCH_PATH,
+  read,
   mainView,
   openModal,
   submitPost,

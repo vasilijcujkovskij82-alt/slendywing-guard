@@ -70,6 +70,7 @@
     <button class="tab" data-tab="roles" type="button">Роли</button>
     <button class="tab" data-tab="buttons" type="button">Кнопки</button>
     <button class="tab" data-tab="ads" type="button">Реклама</button>
+    <button class="tab" data-tab="search" type="button">Поиск</button>
     <button class="tab" data-tab="games" type="button">Игры</button>
     <button class="tab" data-tab="ach" type="button">Достижения</button>
     <button class="tab" data-tab="review" type="button">Проверка достижений</button>
@@ -285,6 +286,99 @@
       <div class="row">
         <label>Текст при запрете действия</label>
         <input type="text" id="adsDeniedText" placeholder="## ༻ ❌ │ Действие невозможно">
+      </div>
+    </div>
+  </div>
+
+  <div id="searchPanel" hidden>
+    <div class="card">
+      <h2>Поиск тимейтов · основное</h2>
+      <div class="grid">
+        <div class="row">
+          <label>Цвет рамки (hex или RGB)</label>
+          <input type="text" id="searchColor" placeholder="#262B64 или 38 43 100">
+        </div>
+        <div class="row">
+          <label>Автор карточки</label>
+          <input type="text" id="searchAuthor" placeholder="༻𝐒𝐋𝐄𝐍𝐃𝐘𝐖𝐈𝐍𝐆༺">
+        </div>
+      </div>
+      <div class="row">
+        <label>Текст главной карточки</label>
+        <textarea id="searchMainText" data-field="search-main-text"></textarea>
+        <div class="counter" id="searchMainCounter">0 / 4096</div>
+      </div>
+      <div class="row">
+        <label>Панорамная картинка (URL или имя файла из assets)</label>
+        <input type="text" id="searchMainImage" placeholder="search-banner.png">
+      </div>
+      <div class="row">
+        <label>Роль для пинга (ID)</label>
+        <input type="text" id="searchRoleId" placeholder="1568791220505813083">
+      </div>
+      <div class="hint">
+        Роль пингуется в каждом объявлении, пусто — без пинга. Картинку можно указать
+        именем файла из assets или полной ссылкой; пусто — search-banner.png.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Кнопки</h2>
+      <div class="grid">
+        <div class="row">
+          <label>Кнопка «плюс»</label>
+          <input type="text" id="searchButtonLabel" placeholder="➕">
+        </div>
+        <div class="row">
+          <label>Мусорный бак на публикациях</label>
+          <input type="text" id="searchDeleteEmoji" placeholder="🗑️">
+        </div>
+      </div>
+      <div class="hint">«Плюс» есть на главной карточке. «Мусорный бак» — на каждой публикации.</div>
+    </div>
+
+    <div class="card">
+      <h2>Окно поиска</h2>
+      <div class="grid">
+        <div class="row"><label>Заголовок окна</label><input type="text" id="searchModalTitle" placeholder="Оформите поиск"></div>
+        <div class="row"><label>Поле «Чем будете заниматься»</label><input type="text" id="searchActivityLabel" placeholder="Чем будете заниматься"></div>
+        <div class="row"><label>Подсказка в поле</label><input type="text" id="searchActivityPlaceholder" placeholder="Подробнее чем вы будете заниматься"></div>
+      </div>
+      <div class="hint">Заголовок и подпись поля — до 45 символов, подсказка — до 100.</div>
+    </div>
+
+    <div class="card">
+      <h2>Публикация</h2>
+      <div class="row">
+        <label>Текст над карточкой (markdown Discord)</label>
+        <textarea id="searchPubContent" data-field="search-pub-content" style="min-height:80px"></textarea>
+        <div class="counter" id="searchPubContentCounter">0 / 2000</div>
+      </div>
+      <div class="row">
+        <label>Текст карточки (markdown Discord)</label>
+        <textarea id="searchPubText" data-field="search-pub-text" style="min-height:110px"></textarea>
+        <div class="counter" id="searchPubCounter">0 / 4096</div>
+      </div>
+      <div class="hint">
+        Плейсхолдеры: <b>{member}</b> — упоминание участника, <b>{activity}</b> — чем будете заниматься,
+        <b>{role}</b> — упоминание роли, <b>{displayName}</b> — имя на сервере, <b>{username}</b> — юзернейм.
+        Текст над карточкой — обычное сообщение с пингом, текст карточки — эмбед.
+      </div>
+      <div class="row" style="margin-top:12px">
+        <label>Роли модераторов, которые могут удалять объявления (ID через запятую)</label>
+        <input type="text" id="searchModRoles" placeholder="1294382199713300510">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Сообщения</h2>
+      <div class="row">
+        <label>Если не заполнено занятие</label>
+        <input type="text" id="searchEmptyText" placeholder="Напиши, чем будете заниматься.">
+      </div>
+      <div class="row">
+        <label>Текст при запрете удаления</label>
+        <input type="text" id="searchDeniedText" placeholder="❌ Удалить поиск может только автор или модератор.">
       </div>
     </div>
   </div>
@@ -799,6 +893,7 @@
 let state = null;
 let rolesState = null;
 let adsState = null;
+let searchState = null;
 let gamesState = null;
 let achievementsState = null;
 let reviewState = null;
@@ -826,6 +921,7 @@ function switchTab(tab) {
   document.getElementById('rolesPanel').hidden = tab !== 'roles';
   document.getElementById('buttonsPanel').hidden = tab !== 'buttons';
   document.getElementById('adsPanel').hidden = tab !== 'ads';
+  document.getElementById('searchPanel').hidden = tab !== 'search';
   document.getElementById('gamesPanel').hidden = tab !== 'games';
   document.getElementById('achPanel').hidden = tab !== 'ach';
   document.getElementById('reviewPanel').hidden = tab !== 'review';
@@ -848,6 +944,13 @@ function switchTab(tab) {
     else if (changed) {
       fillAdsDom();
       setStatus('Реклама загружена', 'ok');
+    }
+  }
+  if (tab === 'search') {
+    if (!searchState) loadSearch();
+    else if (changed) {
+      fillSearchDom();
+      setStatus('Поиск загружен', 'ok');
     }
   }
   if (tab === 'games') {
@@ -1446,6 +1549,169 @@ async function saveAds() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(adsState),
+    });
+    const data = await res.json();
+    if (data.ok) setStatus(data.message, 'ok');
+    else setStatus('Ошибка: ' + (data.error || 'неизвестно'), 'err');
+  } catch (err) {
+    setStatus('Ошибка сети: ' + err.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Поиск тимейтов (/поиск)
+// ---------------------------------------------------------------------------
+let searchBindingsReady = false;
+
+function updateSearchCounters() {
+  const main = document.getElementById('searchMainText');
+  const mainCounter = document.getElementById('searchMainCounter');
+  if (main && mainCounter) {
+    mainCounter.textContent = `${main.value.length} / 4096`;
+    mainCounter.style.color = main.value.length > 4096 ? '#f08a8a' : '';
+  }
+
+  const pubContent = document.getElementById('searchPubContent');
+  const pubContentCounter = document.getElementById('searchPubContentCounter');
+  if (pubContent && pubContentCounter) {
+    pubContentCounter.textContent = `${pubContent.value.length} / 2000`;
+    pubContentCounter.style.color = pubContent.value.length > 2000 ? '#f08a8a' : '';
+  }
+
+  const pub = document.getElementById('searchPubText');
+  const pubCounter = document.getElementById('searchPubCounter');
+  if (pub && pubCounter) {
+    pubCounter.textContent = `${pub.value.length} / 4096`;
+    pubCounter.style.color = pub.value.length > 4096 ? '#f08a8a' : '';
+  }
+}
+
+function fillSearchDom() {
+  if (!searchState) return;
+
+  const values = {
+    searchColor: searchState.color || '#262B64',
+    searchAuthor: searchState.author || '',
+    searchMainText: searchState.main?.text || '',
+    searchMainImage: searchState.main?.image || '',
+    searchRoleId: searchState.roleId || '',
+    searchButtonLabel: searchState.button?.label || '➕',
+    searchDeleteEmoji: searchState.deleteButton?.emoji || '🗑️',
+    searchModalTitle: searchState.modal?.title || '',
+    searchActivityLabel: searchState.modal?.activityLabel || '',
+    searchActivityPlaceholder: searchState.modal?.activityPlaceholder || '',
+    searchPubContent: searchState.publication?.content || '',
+    searchPubText: searchState.publication?.text || '',
+    searchModRoles: (searchState.moderatorRoles || []).join(', '),
+    searchEmptyText: searchState.emptyText || '',
+    searchDeniedText: searchState.deniedText || '',
+  };
+
+  for (const [id, value] of Object.entries(values)) {
+    const el = document.getElementById(id);
+    if (el) el.value = value;
+  }
+
+  updateSearchCounters();
+}
+
+async function loadSearch() {
+  setStatus('Загружаю поиск...');
+  try {
+    const res = await fetch('/api/search');
+    const data = await res.json();
+    if (data && data.ok === false) {
+      setStatus('Поиск: ' + (data.error || 'ошибка'), 'err');
+      return;
+    }
+    searchState = data;
+  } catch (err) {
+    setStatus('Поиск не загрузился: ' + err.message, 'err');
+    return;
+  }
+
+  fillSearchDom();
+  setStatus('Поиск загружен', 'ok');
+}
+
+function bindSearchFields() {
+  if (searchBindingsReady) return;
+  searchBindingsReady = true;
+
+  const fields = {
+    searchColor: (value) => { searchState.color = value.trim() || '#262B64'; },
+    searchAuthor: (value) => { searchState.author = value; },
+    searchMainText: (value) => { searchState.main = searchState.main || {}; searchState.main.text = value; },
+    searchMainImage: (value) => { searchState.main = searchState.main || {}; searchState.main.image = value.trim(); },
+    searchRoleId: (value) => { searchState.roleId = value.trim(); },
+    searchButtonLabel: (value) => { searchState.button = searchState.button || {}; searchState.button.label = value.trim() || '➕'; },
+    searchDeleteEmoji: (value) => { searchState.deleteButton = searchState.deleteButton || {}; searchState.deleteButton.emoji = value.trim() || '🗑️'; },
+    searchModalTitle: (value) => { searchState.modal = searchState.modal || {}; searchState.modal.title = value; },
+    searchActivityLabel: (value) => { searchState.modal = searchState.modal || {}; searchState.modal.activityLabel = value; },
+    searchActivityPlaceholder: (value) => { searchState.modal = searchState.modal || {}; searchState.modal.activityPlaceholder = value; },
+    searchPubContent: (value) => { searchState.publication = searchState.publication || {}; searchState.publication.content = value; },
+    searchPubText: (value) => { searchState.publication = searchState.publication || {}; searchState.publication.text = value; },
+    searchModRoles: (value) => { searchState.moderatorRoles = parseIdList(value); },
+    searchEmptyText: (value) => { searchState.emptyText = value; },
+    searchDeniedText: (value) => { searchState.deniedText = value; },
+  };
+
+  for (const [id, apply] of Object.entries(fields)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.addEventListener('input', () => {
+      if (!searchState) return;
+      apply(el.value);
+      if (id === 'searchMainText' || id === 'searchPubContent' || id === 'searchPubText') {
+        updateSearchCounters();
+      }
+    });
+  }
+}
+
+async function saveSearch() {
+  if (!searchState) return;
+
+  if ((searchState.main?.text || '').length > 4096) {
+    setStatus('Текст главной карточки больше 4096 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((searchState.publication?.content || '').length > 2000) {
+    setStatus('Текст над карточкой больше 2000 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((searchState.publication?.text || '').length > 4096) {
+    setStatus('Текст карточки больше 4096 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((searchState.modal?.title || '').length > 45) {
+    setStatus('Заголовок окна больше 45 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((searchState.modal?.activityLabel || '').length > 45) {
+    setStatus('Подпись поля больше 45 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((searchState.modal?.activityPlaceholder || '').length > 100) {
+    setStatus('Подсказка в поле больше 100 символов — Discord не примет.', 'err');
+    return;
+  }
+  if (searchState.roleId && !/^\d{5,25}$/.test(searchState.roleId)) {
+    setStatus('ID роли для пинга должен состоять из цифр.', 'err');
+    return;
+  }
+
+  setStatus('Сохраняю...');
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(searchState),
     });
     const data = await res.json();
     if (data.ok) setStatus(data.message, 'ok');
@@ -3238,6 +3504,11 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     return;
   }
 
+  if (activeTab === 'search') {
+    await saveSearch();
+    return;
+  }
+
   if (activeTab === 'games') {
     await saveGames();
     return;
@@ -3305,6 +3576,7 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
 
 switchTab('nav');
 bindAdsFields();
+bindSearchFields();
 bindGamesFields();
 bindAchFields();
 bindReviewFields();

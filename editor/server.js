@@ -19,6 +19,7 @@ const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const CONTENT_PATH = path.join(ROOT, 'content.json');
 const ROLES_PATH = path.join(ROOT, 'roles.json');
 const ADS_PATH = path.join(ROOT, 'ads.json');
+const SEARCH_PATH = path.join(ROOT, 'search.json');
 const GAMES_PATH = path.join(ROOT, 'games.json');
 const ACHIEVEMENTS_PATH = path.join(ROOT, 'achievements.json');
 const REVIEW_PATH = path.join(ROOT, 'review.json');
@@ -422,6 +423,50 @@ const server = http.createServer((req, res) => {
       }
 
       const result = commitAndPush(['ads.json'], 'Update ads via editor');
+      return send(res, result.ok ? 200 : 500, JSON.stringify(result));
+    });
+
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/search') {
+    try {
+      return send(res, 200, fs.readFileSync(SEARCH_PATH, 'utf8'));
+    } catch (err) {
+      return send(res, 500, JSON.stringify({ ok: false, error: err.message }));
+    }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/search') {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > 2_000_000) req.destroy();
+    });
+
+    req.on('end', () => {
+      let data;
+      try {
+        data = JSON.parse(body);
+      } catch {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Некорректный JSON' }));
+      }
+
+      if (!data || typeof data !== 'object' || !data.main || typeof data.main !== 'object') {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля main' }));
+      }
+
+      if (!data.publication || typeof data.publication !== 'object') {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля publication' }));
+      }
+
+      try {
+        fs.writeFileSync(SEARCH_PATH, JSON.stringify(data, null, 2), 'utf8');
+      } catch (err) {
+        return send(res, 500, JSON.stringify({ ok: false, error: err.message }));
+      }
+
+      const result = commitAndPush(['search.json'], 'Update search via editor');
       return send(res, result.ok ? 200 : 500, JSON.stringify(result));
     });
 
