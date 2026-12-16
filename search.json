@@ -18,11 +18,10 @@
     "activityPlaceholder": "Подробнее чем вы будете заниматься"
   },
   "publication": {
-    "content": "# ༻ 🟣 │ {role}",
-    "text": "## 𝄢 👤 │ {member}\n## 𝄢 ❔ │ {activity}",
-    "image": "search-post.png"
+    "content": "# ༻ 🟣 │ {role}\n## 𝄢 👤 │ {member}",
+    "text": "# 𝄢 ❔ │ {activity}"
   },
   "moderatorRoles": [],
   "emptyText": "Напиши, чем будете заниматься.",
-  "deniedText": "❌ Удалить поиск может только автор или модератор."
+  "deniedText": "## ༻ ❌ │ Действие невозможно"
 }
