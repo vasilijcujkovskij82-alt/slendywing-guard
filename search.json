@@ -18,7 +18,7 @@
     "activityPlaceholder": "Подробнее чем вы будете заниматься"
   },
   "publication": {
-    "content": "# ༻ 🟣 │ {role}\n## 𝄢 👤 │ {member}",
+    "content": "> # ༻ 🟣 │ {role}\n> ## 𝄢 👤 │ {member}",
     "text": "# 𝄢❔│ {activity}"
   },
   "moderatorRoles": [],
