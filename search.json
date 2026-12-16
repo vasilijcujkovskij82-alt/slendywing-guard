@@ -19,7 +19,8 @@
   },
   "publication": {
     "content": "# ༻ 🟣 │ {role}",
-    "text": "## 𝄢 👤 │ {member}\n## 𝄢 ❔ │ {activity}"
+    "text": "## 𝄢 👤 │ {member}\n## 𝄢 ❔ │ {activity}",
+    "image": "search-post.png"
   },
   "moderatorRoles": [],
   "emptyText": "Напиши, чем будете заниматься.",

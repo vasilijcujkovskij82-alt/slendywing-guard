@@ -30,6 +30,7 @@ const avatars = require('./avatar');
 const SEARCH_PATH = path.join(__dirname, 'search.json');
 const DEFAULT_COLOR = 0x262b64;
 const BANNER_FILE = 'search-banner.png';
+const POST_BANNER_FILE = 'search-post.png';
 
 const FALLBACK = {
   color: '#262B64',
@@ -55,6 +56,7 @@ const FALLBACK = {
   publication: {
     content: '# ༻ 🟣 │ {role}',
     text: '## 𝄢 👤 │ {member}\n## 𝄢 👤 │ {activity}',
+    image: POST_BANNER_FILE,
   },
   moderatorRoles: [],
   emptyText: 'Напиши, чем будете заниматься.',
@@ -116,11 +118,19 @@ function fillTemplate(template, values) {
   );
 }
 
-function mainImageUrl(data) {
-  const image = String(data.main?.image || '').trim();
-  if (!image) return avatars.assetUrl(BANNER_FILE);
+function resolveImage(value, fallbackFile) {
+  const image = String(value || '').trim() || fallbackFile;
+  if (!image) return '';
   if (/^https?:\/\//i.test(image)) return image;
   return avatars.assetUrl(image);
+}
+
+function mainImageUrl(data) {
+  return resolveImage(data.main?.image, BANNER_FILE);
+}
+
+function publicationImageUrl(data) {
+  return resolveImage(data.publication?.image, POST_BANNER_FILE);
 }
 
 // ---------------------------------------------------------------------------
@@ -234,6 +244,13 @@ function publicationView(interaction, values) {
   const embed = new EmbedBuilder()
     .setColor(parseColor(data.color))
     .setDescription(text || FALLBACK.publication.text);
+
+  // Большая аватарка (миниатюра) — аватарка того, кто создал объявление.
+  const avatar = avatars.userAvatarUrl(user);
+  if (avatar) embed.setThumbnail(avatar);
+
+  const banner = publicationImageUrl(data);
+  if (banner) embed.setImage(banner);
 
   const payload = {
     embeds: [embed],
