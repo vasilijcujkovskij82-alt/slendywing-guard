@@ -19,7 +19,7 @@
   },
   "publication": {
     "content": "# ༻ 🟣 │ {role}\n## 𝄢 👤 │ {member}",
-    "text": "# 𝄢 ❔ │ {activity}"
+    "text": "# 𝄢❔│ {activity}"
   },
   "moderatorRoles": [],
   "emptyText": "Напиши, чем будете заниматься.",
