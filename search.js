@@ -6,7 +6,8 @@
 //   /поиск -> главная карточка с кнопкой «➕»;
 //   «➕»   -> окно «Чем будете заниматься»;
 //   отправка -> под главной карточкой появляется объявление с пингом роли,
-//               упоминанием участника и занятием;
+//               упоминанием участника и занятием, а также кнопками «➕» и «🗑️»;
+//   «➕»   -> можно оставить ещё одно объявление;
 //   «🗑️»  -> удаление объявления автором или модератором.
 
 const fs = require('node:fs');
@@ -254,7 +255,12 @@ function publicationView(interaction, values) {
 
   const payload = {
     embeds: [embed],
-    components: [new ActionRowBuilder().addComponents(deleteButton(data, user.id))],
+    components: [
+      new ActionRowBuilder().addComponents(
+        createButton(data.button?.label),
+        deleteButton(data, user.id)
+      ),
+    ],
     allowedMentions: { parse: [], repliedUser: false },
   };
 
