@@ -1400,6 +1400,22 @@ async function saveRoles() {
       setStatus('Текст категории больше 4096 символов — Discord не примет.', 'err');
       return;
     }
+    // ID ролей храним только цифрами, даже если вставили упоминание «<@&123...>».
+    const onlyDigits = (value) => String(value || '').replace(/[^0-9]/g, '');
+    if (cat.categoryRole) cat.categoryRole = onlyDigits(cat.categoryRole);
+    if (Array.isArray(cat.extraRoles)) {
+      cat.extraRoles = cat.extraRoles.map(onlyDigits).filter(Boolean);
+    }
+    if (Array.isArray(cat.buttons)) {
+      for (const button of cat.buttons) {
+        if (button && button.roleId != null) button.roleId = onlyDigits(button.roleId);
+      }
+    }
+    if (Array.isArray(cat.options)) {
+      for (const option of cat.options) {
+        if (option && option.roleId != null) option.roleId = onlyDigits(option.roleId);
+      }
+    }
     if (Array.isArray(cat.extraRoles) && cat.extraRoles.length === 0) delete cat.extraRoles;
     if (Array.isArray(cat.buttons) && cat.buttons.length === 0) delete cat.buttons;
     if (Array.isArray(cat.options) && cat.options.length === 0) delete cat.options;
@@ -3258,6 +3274,22 @@ async function saveButtons() {
     if ((cat.text || '').length > 4096) {
       setStatus('Текст категории больше 4096 символов — Discord не примет.', 'err');
       return;
+    }
+    // ID ролей храним только цифрами, даже если вставили упоминание «<@&123...>».
+    const onlyDigits = (value) => String(value || '').replace(/[^0-9]/g, '');
+    if (cat.categoryRole) cat.categoryRole = onlyDigits(cat.categoryRole);
+    if (Array.isArray(cat.extraRoles)) {
+      cat.extraRoles = cat.extraRoles.map(onlyDigits).filter(Boolean);
+    }
+    if (Array.isArray(cat.buttons)) {
+      for (const button of cat.buttons) {
+        if (button && button.roleId != null) button.roleId = onlyDigits(button.roleId);
+      }
+    }
+    if (Array.isArray(cat.options)) {
+      for (const option of cat.options) {
+        if (option && option.roleId != null) option.roleId = onlyDigits(option.roleId);
+      }
     }
     if (Array.isArray(cat.extraRoles) && cat.extraRoles.length === 0) delete cat.extraRoles;
     if (Array.isArray(cat.buttons) && cat.buttons.length === 0) delete cat.buttons;

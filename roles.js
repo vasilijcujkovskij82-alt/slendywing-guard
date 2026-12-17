@@ -66,6 +66,12 @@ function parseColor(value) {
   return Number.isNaN(parsed) ? 0x262b64 : parsed;
 }
 
+// ID роли можно ввести как «123456789012345678» или как упоминание «<@&123456789012345678>».
+function normalizeRoleId(value) {
+  const match = String(value || '').match(/\d{5,25}/);
+  return match ? match[0] : '';
+}
+
 // ---------------------------------------------------------------------------
 // Сборка карточек
 // ---------------------------------------------------------------------------
@@ -114,7 +120,14 @@ function categoryRows(interaction, key) {
   const rows = [];
 
   // Кнопки выдачи/снятия ролей
-  const buttons = Array.isArray(cat.buttons) ? cat.buttons.filter((b) => b && b.roleId) : [];
+  const buttons = Array.isArray(cat.buttons)
+    ? cat.buttons
+        .map((button) => ({
+          label: button?.label,
+          roleId: normalizeRoleId(button?.roleId),
+        }))
+        .filter((button) => button.roleId)
+    : [];
   if (buttons.length) {
     const list = buttons.slice(0, 5).map((button) =>
       new ButtonBuilder()
@@ -199,8 +212,9 @@ async function showMenu(interaction, key) {
 async function toggleRole(interaction, roleId, categoryKey = '') {
   const guild = interaction.guild;
   const member = interaction.member;
+  roleId = normalizeRoleId(roleId);
 
-  if (!guild || !member?.roles?.cache) {
+  if (!guild || !member?.roles?.cache || !roleId) {
     await interaction.reply({ content: 'Не удалось определить участника.', flags: MessageFlags.Ephemeral });
     return;
   }
@@ -258,12 +272,18 @@ async function pickColor(interaction, key = 'colors') {
 
   const value = interaction.values?.[0];
   const options = Array.isArray(cat.options) ? cat.options : [];
-  const chosen = options.find((option) => option.value === value);
+  const normalizedOptions = options.map((option) => ({
+    value: option?.value,
+    roleId: normalizeRoleId(option?.roleId),
+  }));
+  const chosen = normalizedOptions.find((option) => option.value === value);
 
-  const colorRoles = options.filter((option) => option.roleId).map((option) => option.roleId);
-  const legacyRoles = Array.isArray(cat.extraRoles) ? cat.extraRoles : [];
+  const colorRoles = normalizedOptions.filter((option) => option.roleId).map((option) => option.roleId);
+  const legacyRoles = (Array.isArray(cat.extraRoles) ? cat.extraRoles : [])
+    .map(normalizeRoleId)
+    .filter(Boolean);
   const allColors = [...new Set([...colorRoles, ...legacyRoles])];
-  const categoryRole = cat.categoryRole;
+  const categoryRole = normalizeRoleId(cat.categoryRole);
 
   try {
     // CLEAR (или неизвестное значение) — снимаем все цветные роли
@@ -312,6 +332,7 @@ async function pickColor(interaction, key = 'colors') {
 
 module.exports = {
   ROLES_PATH,
+  normalizeRoleId,
   mainView,
   showMenu,
   toggleRole,
