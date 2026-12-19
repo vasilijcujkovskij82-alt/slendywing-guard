@@ -59,6 +59,8 @@ const FALLBACK = {
     text: '## 𝄢 👤 │ {member}\n## 𝄢 👤 │ {activity}',
     image: POST_BANNER_FILE,
   },
+  // Голосовой канал «создать войс»: после публикации участника переносим туда.
+  voiceChannelId: '1435283817425539176',
   moderatorRoles: [],
   emptyText: 'Напиши, чем будете заниматься.',
   deniedText: '❌ Удалить поиск может только автор или модератор.',
@@ -211,6 +213,34 @@ function deleteButton(data, authorId) {
     .setStyle(ButtonStyle.Danger);
 }
 
+// После публикации переносим автора в голосовой канал «создать войс».
+// Discord не даёт переместить участника, который не подключён к голосу,
+// поэтому в этом случае возвращаем false — вызывающий код подскажет, куда зайти.
+async function moveToVoice(interaction, data) {
+  const channelId = String(data.voiceChannelId || FALLBACK.voiceChannelId || '').trim();
+  if (!channelId) return false;
+
+  const member = interaction.member;
+  const guild = interaction.guild;
+  if (!guild || !member?.voice?.channelId) return false;
+  if (member.voice.channelId === channelId) return true;
+
+  let channel = guild.channels?.cache?.get(channelId);
+  if (!channel) channel = await guild.channels?.fetch?.(channelId).catch(() => null);
+  if (!channel) {
+    console.log(`  [!] Голосовой канал ${channelId} не найден.`);
+    return false;
+  }
+
+  try {
+    await member.voice.setChannel(channel, 'Поиск тимейтов: переход в голосовой канал');
+    return true;
+  } catch (err) {
+    console.log(`  [!] Не удалось переместить в голосовой канал: ${err.message}`);
+    return false;
+  }
+}
+
 function publicationView(interaction, values) {
   const data = read();
   const user = interaction.user;
@@ -298,8 +328,23 @@ async function submitPost(interaction) {
       await interaction.channel.send(payload);
     }
 
+    // Отправка поста переносит автора в голосовой канал «создать войс».
+    const voiceId = String(data.voiceChannelId || FALLBACK.voiceChannelId || '').trim();
+    const moved = await moveToVoice(interaction, data);
+
     // Подтверждение не показываем — сразу убираем служебный ответ.
     await interaction.deleteReply().catch(() => {});
+
+    // Если автор не в голосе, Discord не даёт его переместить — подсказываем, куда зайти.
+    if (!moved && voiceId && !interaction.member?.voice?.channelId) {
+      await interaction
+        .followUp({
+          content: `Чтобы создать свой голосовой канал, зайдите в <#${voiceId}>.`,
+          flags: MessageFlags.Ephemeral,
+          allowedMentions: { parse: [] },
+        })
+        .catch(() => {});
+    }
   } catch (err) {
     await interaction
       .editReply({ content: `Не удалось опубликовать: ${err.message}` })
