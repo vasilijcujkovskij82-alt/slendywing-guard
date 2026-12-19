@@ -316,10 +316,6 @@
         <label>Роль для пинга (ID)</label>
         <input type="text" id="searchRoleId" placeholder="1568791220505813083">
       </div>
-      <div class="row">
-        <label>Голосовой канал для перехода после поста (ID)</label>
-        <input type="text" id="searchVoiceId" placeholder="1435283817425539176">
-      </div>
       <div class="hint">
         Роль пингуется в каждом объявлении, пусто — без пинга. Картинку можно указать
         именем файла из assets или полной ссылкой; пусто — search-banner.png.
@@ -1623,7 +1619,6 @@ function fillSearchDom() {
     searchMainText: searchState.main?.text || '',
     searchMainImage: searchState.main?.image || '',
     searchRoleId: searchState.roleId || '',
-    searchVoiceId: searchState.voiceChannelId || '',
     searchButtonLabel: searchState.button?.label || '➕',
     searchDeleteEmoji: searchState.deleteButton?.emoji || '🗑️',
     searchModalTitle: searchState.modal?.title || '',
@@ -1674,7 +1669,6 @@ function bindSearchFields() {
     searchMainText: (value) => { searchState.main = searchState.main || {}; searchState.main.text = value; },
     searchMainImage: (value) => { searchState.main = searchState.main || {}; searchState.main.image = value.trim(); },
     searchRoleId: (value) => { searchState.roleId = value.trim(); },
-    searchVoiceId: (value) => { searchState.voiceChannelId = value.trim(); },
     searchButtonLabel: (value) => { searchState.button = searchState.button || {}; searchState.button.label = value.trim() || '➕'; },
     searchDeleteEmoji: (value) => { searchState.deleteButton = searchState.deleteButton || {}; searchState.deleteButton.emoji = value.trim() || '🗑️'; },
     searchModalTitle: (value) => { searchState.modal = searchState.modal || {}; searchState.modal.title = value; },
@@ -1730,10 +1724,6 @@ async function saveSearch() {
   }
   if (searchState.roleId && !/^\d{5,25}$/.test(searchState.roleId)) {
     setStatus('ID роли для пинга должен состоять из цифр.', 'err');
-    return;
-  }
-  if (searchState.voiceChannelId && !/^\d{5,25}$/.test(searchState.voiceChannelId)) {
-    setStatus('ID голосового канала должен состоять из цифр.', 'err');
     return;
   }
 
