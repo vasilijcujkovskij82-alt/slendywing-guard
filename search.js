@@ -53,10 +53,14 @@ const FALLBACK = {
     title: 'Оформите поиск',
     activityLabel: 'Чем будете заниматься',
     activityPlaceholder: 'Подробнее чем вы будете заниматься',
+    voiceLabel: 'Название голосового канала',
+    voicePlaceholder: 'Например: Зал ожидания',
+    peopleLabel: 'Сколько нужно людей?',
+    peoplePlaceholder: 'Например: 2',
   },
   publication: {
     content: '# ༻ 🟣 │ {role}',
-    text: '## 𝄢 👤 │ {member}\n## 𝄢 👤 │ {activity}',
+    text: '## 𝄢 👤 │ {member}\n## 𝄢 ❔ │ {activity}\n## 𝄢 🔊 │{voice}\n## 𝄢 👤 │ {people}',
     image: POST_BANNER_FILE,
   },
   moderatorRoles: [],
@@ -111,10 +115,10 @@ function parseColor(value, fallback = DEFAULT_COLOR) {
   return fallback;
 }
 
-// {member}, {activity}, {role}, {username}, {displayName}
+// {member}, {activity}, {voice}, {people}, {role}, {username}, {displayName}
 function fillTemplate(template, values) {
   return String(template || '').replace(
-    /\{(member|activity|role|username|displayName)\}/g,
+    /\{(member|activity|voice|people|role|username|displayName)\}/g,
     (whole, key) => (values[key] == null ? '' : String(values[key]))
   );
 }
@@ -197,7 +201,43 @@ async function openModal(interaction) {
         )
     );
 
-  modal.addComponents(activity);
+  const voice = new LabelBuilder()
+    .setLabel(
+      String(modalData.voiceLabel || FALLBACK.modal.voiceLabel).slice(0, 45)
+    )
+    .setTextInputComponent(
+      new TextInputBuilder()
+        .setCustomId('search_voice')
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true)
+        .setMaxLength(100)
+        .setPlaceholder(
+          String(modalData.voicePlaceholder || FALLBACK.modal.voicePlaceholder).slice(
+            0,
+            100
+          )
+        )
+    );
+
+  const people = new LabelBuilder()
+    .setLabel(
+      String(modalData.peopleLabel || FALLBACK.modal.peopleLabel).slice(0, 45)
+    )
+    .setTextInputComponent(
+      new TextInputBuilder()
+        .setCustomId('search_people')
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true)
+        .setMaxLength(50)
+        .setPlaceholder(
+          String(modalData.peoplePlaceholder || FALLBACK.modal.peoplePlaceholder).slice(
+            0,
+            100
+          )
+        )
+    );
+
+  modal.addComponents(activity, voice, people);
   await interaction.showModal(modal);
 }
 
@@ -218,10 +258,18 @@ function publicationView(interaction, values) {
   const activity = String(values.activity || '')
     .replace(/\s*\n+\s*/g, ' ')
     .trim();
+  const voice = String(values.voice || '')
+    .replace(/\s*\n+\s*/g, ' ')
+    .trim();
+  const people = String(values.people || '')
+    .replace(/\s*\n+\s*/g, ' ')
+    .trim();
 
   const placeholders = {
     member: user?.id ? `<@${user.id}>` : '',
     activity,
+    voice,
+    people,
     role: roleId ? `<@&${roleId}>` : '',
     username: user?.username || '',
     displayName: interaction.member?.displayName || user?.username || '',
@@ -273,6 +321,8 @@ function publicationView(interaction, values) {
 async function submitPost(interaction) {
   const data = read();
   const activity = interaction.fields.getTextInputValue('search_activity').trim();
+  const voice = interaction.fields.getTextInputValue('search_voice').trim();
+  const people = interaction.fields.getTextInputValue('search_people').trim();
 
   if (!activity) {
     await interaction.reply({
@@ -284,13 +334,21 @@ async function submitPost(interaction) {
     return;
   }
 
+  if (!voice || !people) {
+    await interaction.reply({
+      content: 'Заполни все поля объявления.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
   // Сообщение с «➕» запоминаем до deferReply — потом interaction.message пустеет
   const sourceMessage = interaction.message ?? null;
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   try {
-    const payload = publicationView(interaction, { activity });
+    const payload = publicationView(interaction, { activity, voice, people });
 
     if (sourceMessage?.reply) {
       await sourceMessage.reply(payload);

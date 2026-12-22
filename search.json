@@ -15,11 +15,15 @@
   "modal": {
     "title": "Оформите поиск",
     "activityLabel": "Чем будете заниматься",
-    "activityPlaceholder": "Подробнее чем вы будете заниматься"
+    "activityPlaceholder": "Подробнее чем вы будете заниматься",
+    "voiceLabel": "Название голосового канала",
+    "voicePlaceholder": "Например: Зал ожидания",
+    "peopleLabel": "Сколько нужно людей?",
+    "peoplePlaceholder": "Например: 2"
   },
   "publication": {
     "content": "# ༻ 🟣 │ {role}\n## 𝄢 👤 │ {member}",
-    "text": "# 𝄢❔│ {activity}"
+    "text": "# 𝄢❔│ {activity}\n## 𝄢 🔊 │{voice}\n## 𝄢 👤 │ {people}"
   },
   "moderatorRoles": [],
   "emptyText": "Напиши, чем будете заниматься.",

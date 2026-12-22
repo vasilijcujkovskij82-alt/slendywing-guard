@@ -342,9 +342,13 @@
       <div class="grid">
         <div class="row"><label>Заголовок окна</label><input type="text" id="searchModalTitle" placeholder="Оформите поиск"></div>
         <div class="row"><label>Поле «Чем будете заниматься»</label><input type="text" id="searchActivityLabel" placeholder="Чем будете заниматься"></div>
-        <div class="row"><label>Подсказка в поле</label><input type="text" id="searchActivityPlaceholder" placeholder="Подробнее чем вы будете заниматься"></div>
+        <div class="row"><label>Подсказка в поле «Чем будете заниматься»</label><input type="text" id="searchActivityPlaceholder" placeholder="Подробнее чем вы будете заниматься"></div>
+        <div class="row"><label>Поле «Название голосового канала»</label><input type="text" id="searchVoiceLabel" placeholder="Название голосового канала"></div>
+        <div class="row"><label>Подсказка в поле «Название голосового канала»</label><input type="text" id="searchVoicePlaceholder" placeholder="Например: Зал ожидания"></div>
+        <div class="row"><label>Поле «Сколько нужно людей?»</label><input type="text" id="searchPeopleLabel" placeholder="Сколько нужно людей?"></div>
+        <div class="row"><label>Подсказка в поле «Сколько нужно людей?»</label><input type="text" id="searchPeoplePlaceholder" placeholder="Например: 2"></div>
       </div>
-      <div class="hint">Заголовок и подпись поля — до 45 символов, подсказка — до 100.</div>
+      <div class="hint">Заголовок и подписи полей — до 45 символов, подсказки — до 100.</div>
     </div>
 
     <div class="card">
@@ -365,6 +369,7 @@
       </div>
       <div class="hint">
         Плейсхолдеры: <b>{member}</b> — упоминание участника, <b>{activity}</b> — чем будете заниматься,
+        <b>{voice}</b> — название голосового канала, <b>{people}</b> — сколько нужно людей,
         <b>{role}</b> — упоминание роли, <b>{displayName}</b> — имя на сервере, <b>{username}</b> — юзернейм.
         Текст над карточкой — обычное сообщение с пингом, текст карточки — эмбед.
         Большая аватарка (миниатюра) в объявлении — аватарка участника, который его создал.
@@ -1624,6 +1629,10 @@ function fillSearchDom() {
     searchModalTitle: searchState.modal?.title || '',
     searchActivityLabel: searchState.modal?.activityLabel || '',
     searchActivityPlaceholder: searchState.modal?.activityPlaceholder || '',
+    searchVoiceLabel: searchState.modal?.voiceLabel || '',
+    searchVoicePlaceholder: searchState.modal?.voicePlaceholder || '',
+    searchPeopleLabel: searchState.modal?.peopleLabel || '',
+    searchPeoplePlaceholder: searchState.modal?.peoplePlaceholder || '',
     searchPubContent: searchState.publication?.content || '',
     searchPubText: searchState.publication?.text || '',
     searchPubImage: searchState.publication?.image || '',
@@ -1674,6 +1683,10 @@ function bindSearchFields() {
     searchModalTitle: (value) => { searchState.modal = searchState.modal || {}; searchState.modal.title = value; },
     searchActivityLabel: (value) => { searchState.modal = searchState.modal || {}; searchState.modal.activityLabel = value; },
     searchActivityPlaceholder: (value) => { searchState.modal = searchState.modal || {}; searchState.modal.activityPlaceholder = value; },
+    searchVoiceLabel: (value) => { searchState.modal = searchState.modal || {}; searchState.modal.voiceLabel = value; },
+    searchVoicePlaceholder: (value) => { searchState.modal = searchState.modal || {}; searchState.modal.voicePlaceholder = value; },
+    searchPeopleLabel: (value) => { searchState.modal = searchState.modal || {}; searchState.modal.peopleLabel = value; },
+    searchPeoplePlaceholder: (value) => { searchState.modal = searchState.modal || {}; searchState.modal.peoplePlaceholder = value; },
     searchPubContent: (value) => { searchState.publication = searchState.publication || {}; searchState.publication.content = value; },
     searchPubText: (value) => { searchState.publication = searchState.publication || {}; searchState.publication.text = value; },
     searchPubImage: (value) => { searchState.publication = searchState.publication || {}; searchState.publication.image = value.trim(); },
@@ -1720,6 +1733,22 @@ async function saveSearch() {
   }
   if ((searchState.modal?.activityPlaceholder || '').length > 100) {
     setStatus('Подсказка в поле больше 100 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((searchState.modal?.voiceLabel || '').length > 45) {
+    setStatus('Подпись поля «Название голосового канала» больше 45 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((searchState.modal?.voicePlaceholder || '').length > 100) {
+    setStatus('Подсказка в поле «Название голосового канала» больше 100 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((searchState.modal?.peopleLabel || '').length > 45) {
+    setStatus('Подпись поля «Сколько нужно людей?» больше 45 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((searchState.modal?.peoplePlaceholder || '').length > 100) {
+    setStatus('Подсказка в поле «Сколько нужно людей?» больше 100 символов — Discord не примет.', 'err');
     return;
   }
   if (searchState.roleId && !/^\d{5,25}$/.test(searchState.roleId)) {
