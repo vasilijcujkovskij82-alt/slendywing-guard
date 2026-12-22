@@ -338,10 +338,18 @@ async function submitPost(interaction) {
     return;
   }
 
-  // Сообщение с «➕» запоминаем до deferReply — потом interaction.message пустеет
+  // Сообщение с «➕» запоминаем до deferUpdate — потом interaction.message пустеет
   const sourceMessage = interaction.message ?? null;
 
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  // Закрываем окно без «SlendyWing думает»: deferUpdate подтверждает отправку окна
+  // без индикатора «думает». Если Discord его не принял — отвечаем эфемерно.
+  let usedReply = false;
+  try {
+    await interaction.deferUpdate();
+  } catch {
+    usedReply = true;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  }
 
   try {
     const payload = publicationView(interaction, { activity, voice, people });
@@ -353,11 +361,20 @@ async function submitPost(interaction) {
     }
 
     // Подтверждение не показываем — сразу убираем служебный ответ.
-    await interaction.deleteReply().catch(() => {});
+    if (usedReply) await interaction.deleteReply().catch(() => {});
   } catch (err) {
-    await interaction
-      .editReply({ content: `Не удалось опубликовать: ${err.message}` })
-      .catch(() => {});
+    if (usedReply) {
+      await interaction
+        .editReply({ content: `Не удалось опубликовать: ${err.message}` })
+        .catch(() => {});
+    } else {
+      await interaction
+        .followUp({
+          content: `Не удалось опубликовать: ${err.message}`,
+          flags: MessageFlags.Ephemeral,
+        })
+        .catch(() => {});
+    }
   }
 }
 

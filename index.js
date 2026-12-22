@@ -473,6 +473,20 @@ client.on('guildMemberRemove', (member) => memberCountCache.delete(member.guild.
 // ---------------------------------------------------------------------------
 // Обработка слеш-команд
 // ---------------------------------------------------------------------------
+
+// Отправляет карточку обычным сообщением (без заголовка «использовал /команду»),
+// а взаимодействие подтверждает невидимо: без эфемерного текста «… отправлено 👇»
+// и без индикатора «SlendyWing думает».
+async function sendCardSilently(interaction, payload) {
+  try {
+    await interaction.reply({ content: '\u200b', flags: MessageFlags.Ephemeral });
+    await interaction.deleteReply().catch(() => {});
+  } catch {
+    // взаимодействие уже подтверждено — просто отправляем карточку
+  }
+  return interaction.channel.send(payload);
+}
+
 client.on('interactionCreate', async (interaction) => {
   if (interaction.isButton()) {
     const id = interaction.customId;
@@ -790,10 +804,9 @@ client.on('interactionCreate', async (interaction) => {
       const bannerUrl = isTest ? nav.TEST_BANNER_URL : nav.BANNER_URL;
       if (bannerUrl) embed.setImage(bannerUrl);
 
-      // Отвечаем невидимо, а карточку отправляем обычным сообщением —
-      // так над ботом не появляется «использовал /навигацию»
-      await interaction.reply({ content: 'Навигация отправлена 👇', flags: MessageFlags.Ephemeral });
-      await interaction.channel.send({
+      // Карточку отправляем обычным сообщением — так над ботом не появляется
+      // «использовал /навигацию», а взаимодействие подтверждаем невидимо
+      await sendCardSilently(interaction, {
         embeds: [embed],
         components: isTest ? testNavRows() : navRows(),
       });
@@ -801,44 +814,38 @@ client.on('interactionCreate', async (interaction) => {
     }
 
     if (interaction.commandName === 'роли') {
-      // Отвечаем невидимо, а карточку меню ролей отправляем обычным сообщением
-      await interaction.reply({ content: 'Меню ролей отправлено 👇', flags: MessageFlags.Ephemeral });
-      await interaction.channel.send(roles.mainView(interaction));
+      // Карточку меню ролей отправляем обычным сообщением
+      await sendCardSilently(interaction, roles.mainView(interaction));
       return;
     }
 
     if (interaction.commandName === 'пиар') {
-      // Отвечаем невидимо, а карточку рекламы отправляем обычным сообщением
-      await interaction.reply({ content: 'Меню рекламы отправлено 👇', flags: MessageFlags.Ephemeral });
-      await interaction.channel.send(ads.mainView(interaction));
+      // Карточку меню рекламы отправляем обычным сообщением
+      await sendCardSilently(interaction, ads.mainView(interaction));
       return;
     }
 
     if (interaction.commandName === 'игры') {
       // Карточка игр — обычным сообщением, чтобы кнопками могли пользоваться все
-      await interaction.reply({ content: 'Меню игр отправлено 👇', flags: MessageFlags.Ephemeral });
-      await interaction.channel.send(games.mainView(interaction));
+      await sendCardSilently(interaction, games.mainView(interaction));
       return;
     }
 
     if (interaction.commandName === 'достижение') {
       // Карточка достижений — обычным сообщением, чтобы меню могли пользоваться все
-      await interaction.reply({ content: 'Меню достижений отправлено 👇', flags: MessageFlags.Ephemeral });
-      await interaction.channel.send(achievements.mainView(interaction));
+      await sendCardSilently(interaction, achievements.mainView(interaction));
       return;
     }
 
     if (interaction.commandName === 'првдостижений') {
       // Карточка проверки достижений — обычным сообщением, чтобы кнопкой могли пользоваться все
-      await interaction.reply({ content: 'Меню проверки достижений отправлено 👇', flags: MessageFlags.Ephemeral });
-      await interaction.channel.send(review.mainView(interaction));
+      await sendCardSilently(interaction, review.mainView(interaction));
       return;
     }
 
     if (interaction.commandName === 'поиск') {
       // Карточка поиска тимейтов — обычным сообщением, чтобы кнопкой могли пользоваться все
-      await interaction.reply({ content: 'Меню поиска тимейтов отправлено 👇', flags: MessageFlags.Ephemeral });
-      await interaction.channel.send(search.mainView(interaction));
+      await sendCardSilently(interaction, search.mainView(interaction));
       return;
     }
 
@@ -850,8 +857,7 @@ client.on('interactionCreate', async (interaction) => {
         return;
       }
 
-      await interaction.reply({ content: 'Карточка предупреждений отправлена 👇', flags: MessageFlags.Ephemeral });
-      await interaction.channel.send(pred.mainView(interaction));
+      await sendCardSilently(interaction, pred.mainView(interaction));
       return;
     }
 
@@ -911,7 +917,7 @@ client.on('interactionCreate', async (interaction) => {
     }
 
     if (interaction.commandName === 'block') {
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.reply({ content: '\u200b', flags: MessageFlags.Ephemeral });
 
       let done = 0;
       const failed = [];
@@ -933,7 +939,7 @@ client.on('interactionCreate', async (interaction) => {
     }
 
     if (interaction.commandName === 'unblock') {
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.reply({ content: '\u200b', flags: MessageFlags.Ephemeral });
 
       let done = 0;
       for (const ch of channels.values()) {
