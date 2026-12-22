@@ -23,7 +23,7 @@
   },
   "publication": {
     "content": "# ༻ 🟣 │ {role}\n## 𝄢 👤 │ {member}",
-    "text": "# 𝄢❔│ {activity}\n## 𝄢 🔊 │ Название канала: \"{voice}\"\n## 𝄢 👤 │ {people} человек"
+    "text": "# 𝄢❔│ {activity}\n## 𝄢 🔊 │ Название ГС канала: \"{voice}\"\n## 𝄢 👤 │ {people} человек"
   },
   "moderatorRoles": [],
   "emptyText": "Напиши, чем будете заниматься.",
