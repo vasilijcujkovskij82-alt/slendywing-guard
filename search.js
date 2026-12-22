@@ -54,9 +54,9 @@ const FALLBACK = {
     activityLabel: 'Чем будете заниматься',
     activityPlaceholder: 'Подробнее чем вы будете заниматься',
     voiceLabel: 'Название голосового канала',
-    voicePlaceholder: 'Например: Зал ожидания',
-    peopleLabel: 'Сколько нужно людей?',
-    peoplePlaceholder: 'Например: 2',
+    voicePlaceholder: '',
+    peopleLabel: 'Сколько вы хотите видеть людей в ГС?',
+    peoplePlaceholder: '',
   },
   publication: {
     content: '# ༻ 🟣 │ {role}',
@@ -201,41 +201,37 @@ async function openModal(interaction) {
         )
     );
 
+  const voiceInput = new TextInputBuilder()
+    .setCustomId('search_voice')
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+  const voiceHint = String(
+    modalData.voicePlaceholder ?? FALLBACK.modal.voicePlaceholder ?? ''
+  ).slice(0, 100);
+  if (voiceHint) voiceInput.setPlaceholder(voiceHint);
+
   const voice = new LabelBuilder()
     .setLabel(
       String(modalData.voiceLabel || FALLBACK.modal.voiceLabel).slice(0, 45)
     )
-    .setTextInputComponent(
-      new TextInputBuilder()
-        .setCustomId('search_voice')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setMaxLength(100)
-        .setPlaceholder(
-          String(modalData.voicePlaceholder || FALLBACK.modal.voicePlaceholder).slice(
-            0,
-            100
-          )
-        )
-    );
+    .setTextInputComponent(voiceInput);
+
+  const peopleInput = new TextInputBuilder()
+    .setCustomId('search_people')
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(50);
+  const peopleHint = String(
+    modalData.peoplePlaceholder ?? FALLBACK.modal.peoplePlaceholder ?? ''
+  ).slice(0, 100);
+  if (peopleHint) peopleInput.setPlaceholder(peopleHint);
 
   const people = new LabelBuilder()
     .setLabel(
       String(modalData.peopleLabel || FALLBACK.modal.peopleLabel).slice(0, 45)
     )
-    .setTextInputComponent(
-      new TextInputBuilder()
-        .setCustomId('search_people')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setMaxLength(50)
-        .setPlaceholder(
-          String(modalData.peoplePlaceholder || FALLBACK.modal.peoplePlaceholder).slice(
-            0,
-            100
-          )
-        )
-    );
+    .setTextInputComponent(peopleInput);
 
   modal.addComponents(activity, voice, people);
   await interaction.showModal(modal);

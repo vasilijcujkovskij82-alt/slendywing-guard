@@ -17,9 +17,9 @@
     "activityLabel": "Чем будете заниматься",
     "activityPlaceholder": "Подробнее чем вы будете заниматься",
     "voiceLabel": "Название голосового канала",
-    "voicePlaceholder": "Например: Зал ожидания",
-    "peopleLabel": "Сколько нужно людей?",
-    "peoplePlaceholder": "Например: 2"
+    "voicePlaceholder": "",
+    "peopleLabel": "Сколько вы хотите видеть людей в ГС?",
+    "peoplePlaceholder": ""
   },
   "publication": {
     "content": "# ༻ 🟣 │ {role}\n## 𝄢 👤 │ {member}",

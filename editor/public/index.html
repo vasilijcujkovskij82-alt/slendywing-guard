@@ -343,10 +343,10 @@
         <div class="row"><label>Заголовок окна</label><input type="text" id="searchModalTitle" placeholder="Оформите поиск"></div>
         <div class="row"><label>Поле «Чем будете заниматься»</label><input type="text" id="searchActivityLabel" placeholder="Чем будете заниматься"></div>
         <div class="row"><label>Подсказка в поле «Чем будете заниматься»</label><input type="text" id="searchActivityPlaceholder" placeholder="Подробнее чем вы будете заниматься"></div>
-        <div class="row"><label>Поле «Название голосового канала»</label><input type="text" id="searchVoiceLabel" placeholder="Название голосового канала"></div>
-        <div class="row"><label>Подсказка в поле «Название голосового канала»</label><input type="text" id="searchVoicePlaceholder" placeholder="Например: Зал ожидания"></div>
-        <div class="row"><label>Поле «Сколько нужно людей?»</label><input type="text" id="searchPeopleLabel" placeholder="Сколько нужно людей?"></div>
-        <div class="row"><label>Подсказка в поле «Сколько нужно людей?»</label><input type="text" id="searchPeoplePlaceholder" placeholder="Например: 2"></div>
+        <div class="row"><label>Поле «Название голосового канала»</label><input type="text" id="searchVoiceLabel"></div>
+        <div class="row"><label>Подсказка в поле «Название голосового канала» (пусто — без подсказки)</label><input type="text" id="searchVoicePlaceholder"></div>
+        <div class="row"><label>Поле «Сколько вы хотите видеть людей в ГС?»</label><input type="text" id="searchPeopleLabel"></div>
+        <div class="row"><label>Подсказка в поле «Сколько вы хотите видеть людей в ГС?» (пусто — без подсказки)</label><input type="text" id="searchPeoplePlaceholder"></div>
       </div>
       <div class="hint">Заголовок и подписи полей — до 45 символов, подсказки — до 100.</div>
     </div>
@@ -1744,11 +1744,11 @@ async function saveSearch() {
     return;
   }
   if ((searchState.modal?.peopleLabel || '').length > 45) {
-    setStatus('Подпись поля «Сколько нужно людей?» больше 45 символов — Discord не примет.', 'err');
+    setStatus('Подпись поля «Сколько вы хотите видеть людей в ГС?» больше 45 символов — Discord не примет.', 'err');
     return;
   }
   if ((searchState.modal?.peoplePlaceholder || '').length > 100) {
-    setStatus('Подсказка в поле «Сколько нужно людей?» больше 100 символов — Discord не примет.', 'err');
+    setStatus('Подсказка в поле «Сколько вы хотите видеть людей в ГС?» больше 100 символов — Discord не примет.', 'err');
     return;
   }
   if (searchState.roleId && !/^\d{5,25}$/.test(searchState.roleId)) {
