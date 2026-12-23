@@ -358,7 +358,7 @@ async function openModal(interaction) {
           .setCustomId('otziv_rating')
           .setStyle(TextInputStyle.Short)
           .setRequired(true)
-          .setMaxLength(5),
+          .setMaxLength(1),
         modalData.ratingPlaceholder ?? FALLBACK.modal.ratingPlaceholder
       )
     );
