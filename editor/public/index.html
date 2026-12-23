@@ -71,6 +71,7 @@
     <button class="tab" data-tab="buttons" type="button">Кнопки</button>
     <button class="tab" data-tab="ads" type="button">Реклама</button>
     <button class="tab" data-tab="search" type="button">Поиск</button>
+    <button class="tab" data-tab="otzivy" type="button">Отзывы</button>
     <button class="tab" data-tab="games" type="button">Игры</button>
     <button class="tab" data-tab="ach" type="button">Достижения</button>
     <button class="tab" data-tab="review" type="button">Проверка достижений</button>
@@ -390,6 +391,121 @@
       <div class="row">
         <label>Текст при запрете удаления</label>
         <input type="text" id="searchDeniedText" placeholder="❌ Удалить поиск может только автор или модератор.">
+      </div>
+    </div>
+  </div>
+
+  <div id="otzivyPanel" hidden>
+    <div class="card">
+      <h2>Отзывы · основное</h2>
+      <div class="grid">
+        <div class="row">
+          <label>Цвет рамки (hex или RGB)</label>
+          <input type="text" id="otzivyColor" placeholder="#262B64 или 38 43 100">
+        </div>
+        <div class="row">
+          <label>Автор карточки</label>
+          <input type="text" id="otzivyAuthor" placeholder="༻𝐒𝐋𝐄𝐍𝐃𝐘𝐖𝐈𝐍𝐆༺">
+        </div>
+      </div>
+      <div class="row">
+        <label>Текст главной карточки</label>
+        <textarea id="otzivyMainText" data-field="otzivy-main-text"></textarea>
+        <div class="counter" id="otzivyMainCounter">0 / 4096</div>
+      </div>
+      <div class="row">
+        <label>Панорамная картинка (URL или имя файла из assets)</label>
+        <input type="text" id="otzivyMainImage" placeholder="otzivi.png">
+      </div>
+      <div class="hint">
+        Миниатюра главной карточки — аватарка SW. Картинку можно указать именем файла
+        из assets или полной ссылкой; пусто — otzivi.png.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Кнопки</h2>
+      <div class="grid">
+        <div class="row">
+          <label>Кнопка «плюс»</label>
+          <input type="text" id="otzivyButtonLabel" placeholder="➕">
+        </div>
+        <div class="row">
+          <label>Мусорный бак на публикациях</label>
+          <input type="text" id="otzivyDeleteEmoji" placeholder="🗑️">
+        </div>
+      </div>
+      <div class="hint">«Плюс» есть на главной карточке и на публикациях. «Мусорный бак» — на каждой публикации.</div>
+    </div>
+
+    <div class="card">
+      <h2>Окно отзыва</h2>
+      <div class="grid">
+        <div class="row"><label>Заголовок окна</label><input type="text" id="otzivyModalTitle" placeholder="Оформите отзыв"></div>
+        <div class="row"><label>Поле «Оценка от 1 до 5»</label><input type="text" id="otzivyRatingLabel" placeholder="Оценка от 1 до 5"></div>
+        <div class="row"><label>Подсказка в поле «Оценка от 1 до 5»</label><input type="text" id="otzivyRatingPlaceholder" placeholder="1-5"></div>
+        <div class="row"><label>Поле «Плюсы»</label><input type="text" id="otzivyPlusLabel" placeholder="Плюсы"></div>
+        <div class="row"><label>Подсказка в поле «Плюсы»</label><input type="text" id="otzivyPlusPlaceholder" placeholder="плюсы"></div>
+        <div class="row"><label>Поле «Минусы»</label><input type="text" id="otzivyMinusLabel" placeholder="Минусы"></div>
+        <div class="row"><label>Подсказка в поле «Минусы»</label><input type="text" id="otzivyMinusPlaceholder" placeholder="минусы"></div>
+        <div class="row"><label>Поле «Отзыв»</label><input type="text" id="otzivyOtherLabel" placeholder="Отзыв"></div>
+        <div class="row"><label>Подсказка в поле «Отзыв»</label><input type="text" id="otzivyOtherPlaceholder" placeholder="отзыв"></div>
+      </div>
+      <div class="hint">Заголовок и подписи полей — до 45 символов, подсказки — до 100.</div>
+    </div>
+
+    <div class="card">
+      <h2>Публикация</h2>
+      <div class="row">
+        <label>Текст карточки (markdown Discord)</label>
+        <textarea id="otzivyPubText" data-field="otzivy-pub-text" style="min-height:150px"></textarea>
+        <div class="counter" id="otzivyPubCounter">0 / 4096</div>
+      </div>
+      <div class="row">
+        <label>Ответ администрации по умолчанию</label>
+        <input type="text" id="otzivyAdminAnswer" placeholder="Отсутствует. Ожидайте.">
+      </div>
+      <div class="row">
+        <label>Картинка публикации (URL или имя файла из assets)</label>
+        <input type="text" id="otzivyPubImage" placeholder="otzivi.png">
+      </div>
+      <div class="hint">
+        Плейсхолдеры: <b>{plus}</b> — плюсы, <b>{minus}</b> — минусы, <b>{other}</b> — отзыв,
+        <b>{adminAnswer}</b> — ответ администрации, <b>{rating}</b> — оценка (1–5),
+        <b>{displayName}</b> — имя на сервере, <b>{username}</b> — юзернейм.
+        Текст карточки — эмбед. Большая картинка внизу — из поля ниже; пусто — otzivi.png.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Миниатюры оценок (вместо аватарки SW на публикации)</h2>
+      <div class="grid">
+        <div class="row"><label>Оценка 1 — «Единичка»</label><input type="text" id="otzivyThumb1" placeholder="edinichka.png"></div>
+        <div class="row"><label>Оценка 2 — «Вторичка»</label><input type="text" id="otzivyThumb2" placeholder="vtorichka.png"></div>
+        <div class="row"><label>Оценка 3 — «Троичка»</label><input type="text" id="otzivyThumb3" placeholder="troichka.png"></div>
+        <div class="row"><label>Оценка 4 — «Четверка»</label><input type="text" id="otzivyThumb4" placeholder="chetverka.png"></div>
+        <div class="row"><label>Оценка 5 — «Пятерка»</label><input type="text" id="otzivyThumb5" placeholder="pyaterka.png"></div>
+      </div>
+      <div class="hint">Имя файла из assets или полная ссылка. Пусто — файл по умолчанию (edinichka.png … pyaterka.png).</div>
+    </div>
+
+    <div class="card">
+      <h2>Сообщения и модераторы</h2>
+      <div class="row">
+        <label>Если оценка не 1–5</label>
+        <input type="text" id="otzivyInvalidRatingText" placeholder="## ༻ ❌ │ Оценка должна быть числом от 1 до 5.">
+      </div>
+      <div class="row">
+        <label>Если не заполнены поля</label>
+        <input type="text" id="otzivyEmptyText" placeholder="## ༻ ❌ │ Заполни поля «Плюсы», «Минусы» и «Отзыв».">
+      </div>
+      <div class="row">
+        <label>Текст при запрете удаления</label>
+        <input type="text" id="otzivyDeniedText" placeholder="## ༻ ❌ │ Удалить отзыв может только автор или модератор.">
+      </div>
+      <div class="row" style="margin-top:12px">
+        <label>Роли модераторов, которые могут удалять отзывы (ID через запятую)</label>
+        <input type="text" id="otzivyModRoles" placeholder="1294382199713300510">
       </div>
     </div>
   </div>
@@ -905,6 +1021,7 @@ let state = null;
 let rolesState = null;
 let adsState = null;
 let searchState = null;
+let otzivyState = null;
 let gamesState = null;
 let achievementsState = null;
 let reviewState = null;
@@ -933,6 +1050,7 @@ function switchTab(tab) {
   document.getElementById('buttonsPanel').hidden = tab !== 'buttons';
   document.getElementById('adsPanel').hidden = tab !== 'ads';
   document.getElementById('searchPanel').hidden = tab !== 'search';
+  document.getElementById('otzivyPanel').hidden = tab !== 'otzivy';
   document.getElementById('gamesPanel').hidden = tab !== 'games';
   document.getElementById('achPanel').hidden = tab !== 'ach';
   document.getElementById('reviewPanel').hidden = tab !== 'review';
@@ -962,6 +1080,13 @@ function switchTab(tab) {
     else if (changed) {
       fillSearchDom();
       setStatus('Поиск загружен', 'ok');
+    }
+  }
+  if (tab === 'otzivy') {
+    if (!otzivyState) loadOtzivy();
+    else if (changed) {
+      fillOtzivyDom();
+      setStatus('Отзывы загружены', 'ok');
     }
   }
   if (tab === 'games') {
@@ -1765,6 +1890,193 @@ async function saveSearch() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(searchState),
+    });
+    const data = await res.json();
+    if (data.ok) setStatus(data.message, 'ok');
+    else setStatus('Ошибка: ' + (data.error || 'неизвестно'), 'err');
+  } catch (err) {
+    setStatus('Ошибка сети: ' + err.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Отзывы (/отзывы)
+// ---------------------------------------------------------------------------
+let otzivyBindingsReady = false;
+
+function updateOtzivyCounters() {
+  const main = document.getElementById('otzivyMainText');
+  const mainCounter = document.getElementById('otzivyMainCounter');
+  if (main && mainCounter) {
+    mainCounter.textContent = `${main.value.length} / 4096`;
+    mainCounter.style.color = main.value.length > 4096 ? '#f08a8a' : '';
+  }
+
+  const pub = document.getElementById('otzivyPubText');
+  const pubCounter = document.getElementById('otzivyPubCounter');
+  if (pub && pubCounter) {
+    pubCounter.textContent = `${pub.value.length} / 4096`;
+    pubCounter.style.color = pub.value.length > 4096 ? '#f08a8a' : '';
+  }
+}
+
+function fillOtzivyDom() {
+  if (!otzivyState) return;
+
+  const thumbs = otzivyState.ratingThumbnails || {};
+  const values = {
+    otzivyColor: otzivyState.color || '#262B64',
+    otzivyAuthor: otzivyState.author || '',
+    otzivyMainText: otzivyState.main?.text || '',
+    otzivyMainImage: otzivyState.main?.image || '',
+    otzivyButtonLabel: otzivyState.button?.label || '➕',
+    otzivyDeleteEmoji: otzivyState.deleteButton?.emoji || '🗑️',
+    otzivyModalTitle: otzivyState.modal?.title || '',
+    otzivyRatingLabel: otzivyState.modal?.ratingLabel || '',
+    otzivyRatingPlaceholder: otzivyState.modal?.ratingPlaceholder || '',
+    otzivyPlusLabel: otzivyState.modal?.plusLabel || '',
+    otzivyPlusPlaceholder: otzivyState.modal?.plusPlaceholder || '',
+    otzivyMinusLabel: otzivyState.modal?.minusLabel || '',
+    otzivyMinusPlaceholder: otzivyState.modal?.minusPlaceholder || '',
+    otzivyOtherLabel: otzivyState.modal?.otherLabel || '',
+    otzivyOtherPlaceholder: otzivyState.modal?.otherPlaceholder || '',
+    otzivyPubText: otzivyState.publication?.text || '',
+    otzivyAdminAnswer: otzivyState.publication?.adminAnswer || '',
+    otzivyPubImage: otzivyState.publication?.image || '',
+    otzivyThumb1: thumbs['1'] || '',
+    otzivyThumb2: thumbs['2'] || '',
+    otzivyThumb3: thumbs['3'] || '',
+    otzivyThumb4: thumbs['4'] || '',
+    otzivyThumb5: thumbs['5'] || '',
+    otzivyInvalidRatingText: otzivyState.invalidRatingText || '',
+    otzivyEmptyText: otzivyState.emptyText || '',
+    otzivyDeniedText: otzivyState.deniedText || '',
+    otzivyModRoles: (otzivyState.moderatorRoles || []).join(', '),
+  };
+
+  for (const [id, value] of Object.entries(values)) {
+    const el = document.getElementById(id);
+    if (el) el.value = value;
+  }
+
+  updateOtzivyCounters();
+}
+
+async function loadOtzivy() {
+  setStatus('Загружаю отзывы...');
+  try {
+    const res = await fetch('/api/otzivy');
+    const data = await res.json();
+    if (data && data.ok === false) {
+      setStatus('Отзывы: ' + (data.error || 'ошибка'), 'err');
+      return;
+    }
+    otzivyState = data;
+  } catch (err) {
+    setStatus('Отзывы не загрузились: ' + err.message, 'err');
+    return;
+  }
+
+  fillOtzivyDom();
+  setStatus('Отзывы загружены', 'ok');
+}
+
+function bindOtzivyFields() {
+  if (otzivyBindingsReady) return;
+  otzivyBindingsReady = true;
+
+  const fields = {
+    otzivyColor: (value) => { otzivyState.color = value.trim() || '#262B64'; },
+    otzivyAuthor: (value) => { otzivyState.author = value; },
+    otzivyMainText: (value) => { otzivyState.main = otzivyState.main || {}; otzivyState.main.text = value; },
+    otzivyMainImage: (value) => { otzivyState.main = otzivyState.main || {}; otzivyState.main.image = value.trim(); },
+    otzivyButtonLabel: (value) => { otzivyState.button = otzivyState.button || {}; otzivyState.button.label = value.trim() || '➕'; },
+    otzivyDeleteEmoji: (value) => { otzivyState.deleteButton = otzivyState.deleteButton || {}; otzivyState.deleteButton.emoji = value.trim() || '🗑️'; },
+    otzivyModalTitle: (value) => { otzivyState.modal = otzivyState.modal || {}; otzivyState.modal.title = value; },
+    otzivyRatingLabel: (value) => { otzivyState.modal = otzivyState.modal || {}; otzivyState.modal.ratingLabel = value; },
+    otzivyRatingPlaceholder: (value) => { otzivyState.modal = otzivyState.modal || {}; otzivyState.modal.ratingPlaceholder = value; },
+    otzivyPlusLabel: (value) => { otzivyState.modal = otzivyState.modal || {}; otzivyState.modal.plusLabel = value; },
+    otzivyPlusPlaceholder: (value) => { otzivyState.modal = otzivyState.modal || {}; otzivyState.modal.plusPlaceholder = value; },
+    otzivyMinusLabel: (value) => { otzivyState.modal = otzivyState.modal || {}; otzivyState.modal.minusLabel = value; },
+    otzivyMinusPlaceholder: (value) => { otzivyState.modal = otzivyState.modal || {}; otzivyState.modal.minusPlaceholder = value; },
+    otzivyOtherLabel: (value) => { otzivyState.modal = otzivyState.modal || {}; otzivyState.modal.otherLabel = value; },
+    otzivyOtherPlaceholder: (value) => { otzivyState.modal = otzivyState.modal || {}; otzivyState.modal.otherPlaceholder = value; },
+    otzivyPubText: (value) => { otzivyState.publication = otzivyState.publication || {}; otzivyState.publication.text = value; },
+    otzivyAdminAnswer: (value) => { otzivyState.publication = otzivyState.publication || {}; otzivyState.publication.adminAnswer = value; },
+    otzivyPubImage: (value) => { otzivyState.publication = otzivyState.publication || {}; otzivyState.publication.image = value.trim(); },
+    otzivyThumb1: (value) => { otzivyState.ratingThumbnails = otzivyState.ratingThumbnails || {}; otzivyState.ratingThumbnails['1'] = value.trim(); },
+    otzivyThumb2: (value) => { otzivyState.ratingThumbnails = otzivyState.ratingThumbnails || {}; otzivyState.ratingThumbnails['2'] = value.trim(); },
+    otzivyThumb3: (value) => { otzivyState.ratingThumbnails = otzivyState.ratingThumbnails || {}; otzivyState.ratingThumbnails['3'] = value.trim(); },
+    otzivyThumb4: (value) => { otzivyState.ratingThumbnails = otzivyState.ratingThumbnails || {}; otzivyState.ratingThumbnails['4'] = value.trim(); },
+    otzivyThumb5: (value) => { otzivyState.ratingThumbnails = otzivyState.ratingThumbnails || {}; otzivyState.ratingThumbnails['5'] = value.trim(); },
+    otzivyInvalidRatingText: (value) => { otzivyState.invalidRatingText = value; },
+    otzivyEmptyText: (value) => { otzivyState.emptyText = value; },
+    otzivyDeniedText: (value) => { otzivyState.deniedText = value; },
+    otzivyModRoles: (value) => { otzivyState.moderatorRoles = parseIdList(value); },
+  };
+
+  for (const [id, apply] of Object.entries(fields)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.addEventListener('input', () => {
+      if (!otzivyState) return;
+      apply(el.value);
+      if (id === 'otzivyMainText' || id === 'otzivyPubText') {
+        updateOtzivyCounters();
+      }
+    });
+  }
+}
+
+async function saveOtzivy() {
+  if (!otzivyState) return;
+
+  if ((otzivyState.main?.text || '').length > 4096) {
+    setStatus('Текст главной карточки больше 4096 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((otzivyState.publication?.text || '').length > 4096) {
+    setStatus('Текст публикации больше 4096 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((otzivyState.modal?.title || '').length > 45) {
+    setStatus('Заголовок окна больше 45 символов — Discord не примет.', 'err');
+    return;
+  }
+  for (const [key, label] of [
+    ['ratingLabel', 'Оценка от 1 до 5'],
+    ['plusLabel', 'Плюсы'],
+    ['minusLabel', 'Минусы'],
+    ['otherLabel', 'Отзыв'],
+  ]) {
+    if ((otzivyState.modal?.[key] || '').length > 45) {
+      setStatus(`Подпись поля «${label}» больше 45 символов — Discord не примет.`, 'err');
+      return;
+    }
+  }
+  for (const [key, label] of [
+    ['ratingPlaceholder', 'Оценка от 1 до 5'],
+    ['plusPlaceholder', 'Плюсы'],
+    ['minusPlaceholder', 'Минусы'],
+    ['otherPlaceholder', 'Отзыв'],
+  ]) {
+    if ((otzivyState.modal?.[key] || '').length > 100) {
+      setStatus(`Подсказка в поле «${label}» больше 100 символов — Discord не примет.`, 'err');
+      return;
+    }
+  }
+
+  setStatus('Сохраняю...');
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/otzivy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(otzivyState),
     });
     const data = await res.json();
     if (data.ok) setStatus(data.message, 'ok');
@@ -3578,6 +3890,11 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     return;
   }
 
+  if (activeTab === 'otzivy') {
+    await saveOtzivy();
+    return;
+  }
+
   if (activeTab === 'games') {
     await saveGames();
     return;
@@ -3646,6 +3963,7 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
 switchTab('nav');
 bindAdsFields();
 bindSearchFields();
+bindOtzivyFields();
 bindGamesFields();
 bindAchFields();
 bindReviewFields();

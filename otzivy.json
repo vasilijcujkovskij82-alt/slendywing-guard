@@ -1,0 +1,41 @@
+{
+  "color": "#262B64",
+  "author": "༻𝐒𝐋𝐄𝐍𝐃𝐘𝐖𝐈𝐍𝐆༺",
+  "main": {
+    "text": "# ༻ОТЗЫВЫ༺\n> ### 𝄢❔│ Это система для жалоб, пожеланий, и предложений!\n\n> ### 𝄢❕│ Оценка должна даваться по 5-ти бальной шкале (пример: 2/5).\n\n> ### 𝄢 ✅ │ Для того, что бы оставить отзыв нажмите на кнопку ➕ ниже.\n\n# ──༺༻──",
+    "image": "otzivi.png"
+  },
+  "button": {
+    "label": "➕"
+  },
+  "deleteButton": {
+    "emoji": "🗑️"
+  },
+  "modal": {
+    "title": "Оформите отзыв",
+    "ratingLabel": "Оценка от 1 до 5",
+    "ratingPlaceholder": "1-5",
+    "plusLabel": "Плюсы",
+    "plusPlaceholder": "плюсы",
+    "minusLabel": "Минусы",
+    "minusPlaceholder": "минусы",
+    "otherLabel": "Отзыв",
+    "otherPlaceholder": "отзыв"
+  },
+  "publication": {
+    "text": "### ༻│Плюсы:\n```\n{plus}\n```\n### ༻│Минусы:\n```\n{minus}\n```\n### ༻│Отзыв:\n```\n{other}\n```\n### ༻│Ответ администрации:\n```\n{adminAnswer}\n```",
+    "adminAnswer": "Отсутствует. Ожидайте.",
+    "image": "otzivi.png"
+  },
+  "ratingThumbnails": {
+    "1": "edinichka.png",
+    "2": "vtorichka.png",
+    "3": "troichka.png",
+    "4": "chetverka.png",
+    "5": "pyaterka.png"
+  },
+  "moderatorRoles": [],
+  "invalidRatingText": "## ༻ ❌ │ Оценка должна быть числом от 1 до 5.",
+  "emptyText": "## ༻ ❌ │ Заполни поля «Плюсы», «Минусы» и «Отзыв».",
+  "deniedText": "## ༻ ❌ │ Удалить отзыв может только автор или модератор."
+}

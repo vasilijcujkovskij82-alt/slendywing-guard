@@ -13,6 +13,7 @@ const achievements = require('./achievements'); // меню достижений
 const review = require('./review');   // проверка достижений (/првдостижений)
 const pred = require('./pred');       // выдача предупреждений (/пред)
 const search = require('./search');   // поиск тимейтов (/поиск)
+const otzivy = require('./otzivy');   // отзывы (/отзывы)
 
 // ---------------------------------------------------------------------------
 // Настройки сервера SlendyWing
@@ -186,6 +187,11 @@ const COMMANDS = [
   {
     name: 'поиск',
     description: 'Отправить меню поиска тимейтов в этот канал',
+    defaultMemberPermissions: '0',
+  },
+  {
+    name: 'отзывы',
+    description: 'Отправить меню отзывов в этот канал',
     defaultMemberPermissions: '0',
   },
   {
@@ -574,6 +580,26 @@ client.on('interactionCreate', async (interaction) => {
       return;
     }
 
+    // otziv:create — открыть окно отзыва
+    if (id === 'otziv:create') {
+      try {
+        await otzivy.openModal(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка окна отзыва: ${err.message}`);
+      }
+      return;
+    }
+
+    // otziv:delete:<id автора> — удалить отзыв (автор или модератор)
+    if (id.startsWith('otziv:delete:')) {
+      try {
+        await otzivy.deletePost(interaction, id.slice('otziv:delete:'.length));
+      } catch (err) {
+        console.log(`  [!] Ошибка удаления отзыва: ${err.message}`);
+      }
+      return;
+    }
+
     // rwcreate — открыть выбор игры и достижения
     if (id === 'rwcreate') {
       try {
@@ -767,6 +793,15 @@ client.on('interactionCreate', async (interaction) => {
       return;
     }
 
+    if (interaction.customId === 'otziv:modal') {
+      try {
+        await otzivy.submitPost(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка публикации отзыва: ${err.message}`);
+      }
+      return;
+    }
+
     if (interaction.customId.startsWith('rwmodal')) {
       try {
         await review.submitPost(interaction);
@@ -846,6 +881,12 @@ client.on('interactionCreate', async (interaction) => {
     if (interaction.commandName === 'поиск') {
       // Карточка поиска тимейтов — обычным сообщением, чтобы кнопкой могли пользоваться все
       await sendCardSilently(interaction, search.mainView(interaction));
+      return;
+    }
+
+    if (interaction.commandName === 'отзывы') {
+      // Карточка отзывов — обычным сообщением, чтобы кнопкой могли пользоваться все
+      await sendCardSilently(interaction, otzivy.mainView(interaction));
       return;
     }
 

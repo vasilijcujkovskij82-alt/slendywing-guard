@@ -20,6 +20,7 @@ const CONTENT_PATH = path.join(ROOT, 'content.json');
 const ROLES_PATH = path.join(ROOT, 'roles.json');
 const ADS_PATH = path.join(ROOT, 'ads.json');
 const SEARCH_PATH = path.join(ROOT, 'search.json');
+const OTZIVY_PATH = path.join(ROOT, 'otzivy.json');
 const GAMES_PATH = path.join(ROOT, 'games.json');
 const ACHIEVEMENTS_PATH = path.join(ROOT, 'achievements.json');
 const REVIEW_PATH = path.join(ROOT, 'review.json');
@@ -467,6 +468,104 @@ const server = http.createServer((req, res) => {
       }
 
       const result = commitAndPush(['search.json'], 'Update search via editor');
+      return send(res, result.ok ? 200 : 500, JSON.stringify(result));
+    });
+
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/otzivy') {
+    try {
+      return send(res, 200, fs.readFileSync(OTZIVY_PATH, 'utf8'));
+    } catch (err) {
+      return send(res, 500, JSON.stringify({ ok: false, error: err.message }));
+    }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/otzivy') {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > 2_000_000) req.destroy();
+    });
+
+    req.on('end', () => {
+      let data;
+      try {
+        data = JSON.parse(body);
+      } catch {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Некорректный JSON' }));
+      }
+
+      if (!data || typeof data !== 'object' || !data.main || typeof data.main !== 'object') {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля main' }));
+      }
+
+      if (!data.publication || typeof data.publication !== 'object') {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля publication' }));
+      }
+
+      if ((data.main.text || '').length > 4096) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'Текст главной карточки больше 4096 символов — Discord не примет.' })
+        );
+      }
+
+      if ((data.publication.text || '').length > 4096) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'Текст публикации больше 4096 символов — Discord не примет.' })
+        );
+      }
+
+      if ((data.modal?.title || '').length > 45) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'Заголовок окна больше 45 символов — Discord не примет.' })
+        );
+      }
+
+      for (const [id, label] of [
+        ['ratingLabel', 'Оценка от 1 до 5'],
+        ['plusLabel', 'Плюсы'],
+        ['minusLabel', 'Минусы'],
+        ['otherLabel', 'Отзыв'],
+      ]) {
+        if ((data.modal?.[id] || '').length > 45) {
+          return send(
+            res,
+            400,
+            JSON.stringify({ ok: false, error: `Подпись поля «${label}» больше 45 символов — Discord не примет.` })
+          );
+        }
+      }
+
+      for (const [id, label] of [
+        ['ratingPlaceholder', 'Оценка от 1 до 5'],
+        ['plusPlaceholder', 'Плюсы'],
+        ['minusPlaceholder', 'Минусы'],
+        ['otherPlaceholder', 'Отзыв'],
+      ]) {
+        if ((data.modal?.[id] || '').length > 100) {
+          return send(
+            res,
+            400,
+            JSON.stringify({ ok: false, error: `Подсказка в поле «${label}» больше 100 символов — Discord не примет.` })
+          );
+        }
+      }
+
+      try {
+        fs.writeFileSync(OTZIVY_PATH, JSON.stringify(data, null, 2) + '\n', 'utf8');
+      } catch (err) {
+        return send(res, 500, JSON.stringify({ ok: false, error: err.message }));
+      }
+
+      const result = commitAndPush(['otzivy.json'], 'Update reviews via editor');
       return send(res, result.ok ? 200 : 500, JSON.stringify(result));
     });
 
