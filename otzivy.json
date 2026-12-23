@@ -11,6 +11,7 @@
   "deleteButton": {
     "emoji": "🗑️"
   },
+  "startNumber": 58,
   "modal": {
     "title": "Оформите отзыв",
     "ratingLabel": "Оценка от 1 до 5",
@@ -23,7 +24,7 @@
     "otherPlaceholder": ""
   },
   "publication": {
-    "text": "### ༻│Плюсы:\n```\n {plus}\n```\n### ༻│Минусы:\n```\n {minus}\n```\n### ༻│Отзыв:\n```\n {other}\n```\n### ༻│Ответ администрации:\n```\n {adminAnswer}\n```",
+    "text": "### ༻Отзыв `#{number}` от участника {author}༺\n\n### ༻│Плюсы:\n```\n{plus}\n```\n### ༻│Минусы:\n```\n{minus}\n```\n### ༻│Отзыв:\n```\n{other}\n```\n### ༻│Ответ администрации:\n```\n{adminAnswer}\n```",
     "adminAnswer": "Отсутствует. Ожидайте.",
     "image": "otzivi.png"
   },
