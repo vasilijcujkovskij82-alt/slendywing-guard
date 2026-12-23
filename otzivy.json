@@ -23,7 +23,7 @@
     "otherPlaceholder": "отзыв"
   },
   "publication": {
-    "text": "### ༻│Плюсы:\n```\n{plus}\n```\n### ༻│Минусы:\n```\n{minus}\n```\n### ༻│Отзыв:\n```\n{other}\n```\n### ༻│Ответ администрации:\n```\n{adminAnswer}\n```",
+    "text": "### ༻│Плюсы:\n```\n {plus}\n```\n### ༻│Минусы:\n```\n {minus}\n```\n### ༻│Отзыв:\n```\n {other}\n```\n### ༻│Ответ администрации:\n```\n {adminAnswer}\n```",
     "adminAnswer": "Отсутствует. Ожидайте.",
     "image": "otzivi.png"
   },
