@@ -457,6 +457,10 @@
     <div class="card">
       <h2>Публикация</h2>
       <div class="row">
+        <label>Первый номер отзыва</label>
+        <input type="number" id="otzivyStartNumber" min="0" step="1" placeholder="58">
+      </div>
+      <div class="row">
         <label>Текст карточки (markdown Discord)</label>
         <textarea id="otzivyPubText" data-field="otzivy-pub-text" style="min-height:150px"></textarea>
         <div class="counter" id="otzivyPubCounter">0 / 4096</div>
@@ -470,7 +474,10 @@
         <input type="text" id="otzivyPubImage" placeholder="otzivi.png">
       </div>
       <div class="hint">
-        Плейсхолдеры: <b>{plus}</b> — плюсы, <b>{minus}</b> — минусы, <b>{other}</b> — отзыв,
+        Нумерация: первый отзыв получает номер из поля «Первый номер отзыва», каждый следующий — на 1 больше.
+        <br>
+        Плейсхолдеры: <b>{number}</b> — номер отзыва, <b>{author}</b> — имя участника,
+        <b>{plus}</b> — плюсы, <b>{minus}</b> — минусы, <b>{other}</b> — отзыв,
         <b>{adminAnswer}</b> — ответ администрации, <b>{rating}</b> — оценка (1–5),
         <b>{displayName}</b> — имя на сервере, <b>{username}</b> — юзернейм.
         Текст карточки — эмбед. Большая картинка внизу — из поля ниже; пусто — otzivi.png.
@@ -1933,6 +1940,7 @@ function fillOtzivyDom() {
     otzivyMainImage: otzivyState.main?.image || '',
     otzivyButtonLabel: otzivyState.button?.label || '➕',
     otzivyDeleteEmoji: otzivyState.deleteButton?.emoji || '🗑️',
+    otzivyStartNumber: String(otzivyState.startNumber ?? 58),
     otzivyModalTitle: otzivyState.modal?.title || '',
     otzivyRatingLabel: otzivyState.modal?.ratingLabel || '',
     otzivyRatingPlaceholder: otzivyState.modal?.ratingPlaceholder || '',
@@ -1994,6 +2002,10 @@ function bindOtzivyFields() {
     otzivyMainImage: (value) => { otzivyState.main = otzivyState.main || {}; otzivyState.main.image = value.trim(); },
     otzivyButtonLabel: (value) => { otzivyState.button = otzivyState.button || {}; otzivyState.button.label = value.trim() || '➕'; },
     otzivyDeleteEmoji: (value) => { otzivyState.deleteButton = otzivyState.deleteButton || {}; otzivyState.deleteButton.emoji = value.trim() || '🗑️'; },
+    otzivyStartNumber: (value) => {
+      const n = Number.parseInt(value, 10);
+      otzivyState.startNumber = Number.isInteger(n) && n >= 0 ? n : 58;
+    },
     otzivyModalTitle: (value) => { otzivyState.modal = otzivyState.modal || {}; otzivyState.modal.title = value; },
     otzivyRatingLabel: (value) => { otzivyState.modal = otzivyState.modal || {}; otzivyState.modal.ratingLabel = value; },
     otzivyRatingPlaceholder: (value) => { otzivyState.modal = otzivyState.modal || {}; otzivyState.modal.ratingPlaceholder = value; },
@@ -2039,6 +2051,13 @@ async function saveOtzivy() {
   }
   if ((otzivyState.publication?.text || '').length > 4096) {
     setStatus('Текст публикации больше 4096 символов — Discord не примет.', 'err');
+    return;
+  }
+  if (
+    otzivyState.startNumber !== undefined &&
+    (!Number.isInteger(otzivyState.startNumber) || otzivyState.startNumber < 0)
+  ) {
+    setStatus('Первый номер отзыва должен быть целым числом от 0.', 'err');
     return;
   }
   if ((otzivyState.modal?.title || '').length > 45) {

@@ -505,6 +505,20 @@ const server = http.createServer((req, res) => {
         return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля publication' }));
       }
 
+      if (data.startNumber !== undefined) {
+        if (
+          typeof data.startNumber !== 'number' ||
+          !Number.isInteger(data.startNumber) ||
+          data.startNumber < 0
+        ) {
+          return send(
+            res,
+            400,
+            JSON.stringify({ ok: false, error: 'Первый номер отзыва должен быть целым числом от 0.' })
+          );
+        }
+      }
+
       if ((data.main.text || '').length > 4096) {
         return send(
           res,

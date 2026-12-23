@@ -30,6 +30,7 @@ const avatars = require('./avatar');
 const OTZIVY_PATH = path.join(__dirname, 'otzivy.json');
 const DEFAULT_COLOR = 0x262b64;
 const BANNER_FILE = 'otzivi.png';
+const DEFAULT_START_NUMBER = 58;
 const DEFAULT_RATING_THUMBNAILS = {
   1: 'edinichka.gif',
   2: 'vtorichka.gif',
@@ -56,6 +57,7 @@ const FALLBACK = {
   },
   button: { label: '➕' },
   deleteButton: { emoji: '🗑️' },
+  startNumber: DEFAULT_START_NUMBER,
   modal: {
     title: 'Оформите отзыв',
     ratingLabel: 'Оценка от 1 до 5',
@@ -69,6 +71,8 @@ const FALLBACK = {
   },
   publication: {
     text: [
+      '### ༻Отзыв `#{number}` от участника {author}༺',
+      '',
       '### ༻│Плюсы:',
       '```',
       '{plus}',
@@ -153,12 +157,110 @@ function parseRating(value) {
   return match ? Number(match[1]) : 0;
 }
 
-// {rating}, {plus}, {minus}, {other}, {adminAnswer}, {username}, {displayName}
+// {rating}, {number}, {author}, {plus}, {minus}, {other}, {adminAnswer}, {username}, {displayName}
 function fillTemplate(template, values) {
   return String(template || '').replace(
-    /\{(rating|plus|minus|other|adminAnswer|username|displayName)\}/g,
+    /\{(rating|number|author|plus|minus|other|adminAnswer|username|displayName)\}/g,
     (whole, key) => (values[key] == null ? '' : String(values[key]))
   );
+}
+
+// Первый номер отзыва: целое ≥ 0 из otzivy.json, иначе 58.
+function startNumber(data = read()) {
+  const value = data?.startNumber;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
+    ? value
+    : DEFAULT_START_NUMBER;
+}
+
+// Номер из шапки отзыва: «### ༻Отзыв `#58` от участника ...» или «Отзыв #58 ...».
+function reviewNumberFromText(text) {
+  const match = String(text ?? '').match(/Отзыв[^0-9#]{0,8}#(\d+)/);
+  if (!match) return 0;
+  const value = Number.parseInt(match[1], 10);
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function reviewNumberFromMessage(message, botId) {
+  if (!message) return 0;
+  if (botId && message.author?.id && message.author.id !== botId) return 0;
+
+  const embeds = Array.isArray(message.embeds) ? message.embeds : [];
+  const texts = [message.content];
+  for (const embed of embeds) {
+    if (!embed) continue;
+    texts.push(embed.description, embed.title, embed.author?.name, embed.footer?.text);
+  }
+
+  let best = 0;
+  for (const text of texts) {
+    const value = reviewNumberFromText(text);
+    if (value > best) best = value;
+  }
+  return best;
+}
+
+// Последний номер отзыва в истории канала (самые свежие сообщения — первыми).
+async function findLastReviewNumber(channel, botId) {
+  if (!channel?.messages?.fetch) return 0;
+
+  let before;
+  for (let page = 0; page < 10; page += 1) {
+    const options = { limit: 100 };
+    if (before) options.before = before;
+
+    let batch;
+    try {
+      batch = await channel.messages.fetch(options);
+    } catch {
+      break;
+    }
+
+    const messages =
+      typeof batch?.values === 'function'
+        ? [...batch.values()]
+        : Array.isArray(batch)
+          ? batch
+          : batch
+            ? Object.values(batch)
+            : [];
+    if (!messages.length) break;
+
+    let best = 0;
+    for (const message of messages) {
+      const value = reviewNumberFromMessage(message, botId);
+      if (value > best) best = value;
+    }
+    if (best > 0) return best;
+
+    if (messages.length < 100) break;
+    const oldest = messages[messages.length - 1];
+    if (!oldest?.id || oldest.id === before) break;
+    before = oldest.id;
+  }
+
+  return 0;
+}
+
+// Последние выданные номера по каналам — чтобы удаление последнего отзыва
+// не выдавало его номер повторно, пока процесс жив.
+const lastNumbers = new Map();
+let numberQueue = Promise.resolve();
+
+function allocateReviewNumber(channel, data, botId) {
+  const task = async () => {
+    const start = startNumber(data);
+    const key = channel?.id ?? '__global__';
+    const previous = lastNumbers.get(key) ?? 0;
+    const fromHistory = await findLastReviewNumber(channel, botId);
+    const next = Math.max(start < 1 ? 1 : start, previous + 1, fromHistory + 1);
+    lastNumbers.set(key, next);
+    return next;
+  };
+
+  const run = numberQueue.then(task, task);
+  numberQueue = run.catch(() => {});
+  return run;
 }
 
 function resolveImage(value, fallbackFile) {
@@ -314,7 +416,7 @@ function deleteButton(data, authorId) {
     .setStyle(ButtonStyle.Danger);
 }
 
-function publicationView(interaction, values) {
+function publicationView(interaction, values = {}) {
   const data = read();
   const user = interaction.user;
   const rating = parseRating(values.rating);
@@ -324,11 +426,26 @@ function publicationView(interaction, values) {
   const adminAnswer = String(
     data.publication?.adminAnswer ?? FALLBACK.publication.adminAnswer
   ).trim();
+  const number = values.number == null ? startNumber(data) : values.number;
+  const author = String(
+    values.author == null
+      ? interaction.member?.displayName ||
+          user?.globalName ||
+          user?.displayName ||
+          user?.username ||
+          ''
+      : values.author
+  )
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 100);
 
   const description = emojis
     .resolve(
       fillTemplate(data.publication?.text ?? FALLBACK.publication.text, {
         rating,
+        number,
+        author,
         plus,
         minus,
         other,
@@ -401,7 +518,9 @@ async function submitPost(interaction) {
   }
 
   try {
-    const payload = publicationView(interaction, { rating, plus, minus, other });
+    const botId = interaction.client?.user?.id || interaction.channel?.client?.user?.id;
+    const number = await allocateReviewNumber(interaction.channel, data, botId);
+    const payload = publicationView(interaction, { rating, plus, minus, other, number });
     await interaction.channel.send(payload);
 
     // Подтверждение не показываем — сразу убираем служебный ответ.
@@ -468,9 +587,15 @@ async function deletePost(interaction, authorId) {
 
 module.exports = {
   OTZIVY_PATH,
+  DEFAULT_START_NUMBER,
   read,
   parseColor,
   parseRating,
+  startNumber,
+  reviewNumberFromText,
+  reviewNumberFromMessage,
+  findLastReviewNumber,
+  allocateReviewNumber,
   mainView,
   openModal,
   publicationView,
