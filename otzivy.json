@@ -16,11 +16,11 @@
     "ratingLabel": "Оценка от 1 до 5",
     "ratingPlaceholder": "1-5",
     "plusLabel": "Плюсы",
-    "plusPlaceholder": "плюсы",
+    "plusPlaceholder": "",
     "minusLabel": "Минусы",
-    "minusPlaceholder": "минусы",
+    "minusPlaceholder": "",
     "otherLabel": "Отзыв",
-    "otherPlaceholder": "отзыв"
+    "otherPlaceholder": ""
   },
   "publication": {
     "text": "### ༻│Плюсы:\n```\n {plus}\n```\n### ༻│Минусы:\n```\n {minus}\n```\n### ༻│Отзыв:\n```\n {other}\n```\n### ༻│Ответ администрации:\n```\n {adminAnswer}\n```",
