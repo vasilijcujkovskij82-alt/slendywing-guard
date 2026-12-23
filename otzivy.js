@@ -31,11 +31,11 @@ const OTZIVY_PATH = path.join(__dirname, 'otzivy.json');
 const DEFAULT_COLOR = 0x262b64;
 const BANNER_FILE = 'otzivi.png';
 const DEFAULT_RATING_THUMBNAILS = {
-  1: 'edinichka.png',
-  2: 'vtorichka.png',
-  3: 'troichka.png',
-  4: 'chetverka.png',
-  5: 'pyaterka.png',
+  1: 'edinichka.gif',
+  2: 'vtorichka.gif',
+  3: 'troichka.gif',
+  4: 'chetverka.gif',
+  5: 'pyaterka.gif',
 };
 
 const FALLBACK = {

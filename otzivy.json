@@ -28,11 +28,11 @@
     "image": "otzivi.png"
   },
   "ratingThumbnails": {
-    "1": "edinichka.png",
-    "2": "vtorichka.png",
-    "3": "troichka.png",
-    "4": "chetverka.png",
-    "5": "pyaterka.png"
+    "1": "edinichka.gif",
+    "2": "vtorichka.gif",
+    "3": "troichka.gif",
+    "4": "chetverka.gif",
+    "5": "pyaterka.gif"
   },
   "moderatorRoles": [],
   "invalidRatingText": "## ༻ ❌ │ Оценка должна быть числом от 1 до 5.",
