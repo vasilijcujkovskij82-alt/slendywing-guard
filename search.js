@@ -31,7 +31,7 @@ const avatars = require('./avatar');
 const SEARCH_PATH = path.join(__dirname, 'search.json');
 const DEFAULT_COLOR = 0x262b64;
 const BANNER_FILE = 'search-banner.png';
-const POST_BANNER_FILE = 'search-post.png';
+const POST_BANNER_FILE = 'search-post.jpg';
 
 const FALLBACK = {
   color: '#262B64',
