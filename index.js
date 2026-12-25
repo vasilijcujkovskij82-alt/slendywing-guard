@@ -272,44 +272,12 @@ function packBlocks(blocks, size) {
   return parts;
 }
 
-function chunkText(text, size = 4000) {
+// Discord: описание одного embed — до 4096 символов, а суммарно по всем
+// embed одного сообщения — до 6000. Поэтому длинный раздел раскладываем
+// по embed-описаниям (заголовки в них остаются крупными), но отправляем
+// всё одним сообщением, не разрывая списки ролей.
+function packIntoEmbeds(text, size = 4096) {
   return packBlocks(splitIntoBlocks(text, size), size);
-}
-
-// В значениях полей embed заголовки «# …» не рендерятся — заменяем на жирный текст.
-function formatFieldText(text) {
-  return String(text || '').replace(
-    /^(#{1,3})[ \t]+(.+)$/gm,
-    (_, hashes, heading) => `**${heading.trim()}**`
-  );
-}
-
-// Discord: описание embed — до 4096 символов, значение поля — до 1024,
-// суммарно по embed — до 6000. Длинный текст раздела кладём в один embed:
-// описание + поля без названий, не разрывая списки ролей между сообщениями.
-function packIntoOneEmbed(text, maxTotal = 5600) {
-  if (!text || text.length > maxTotal) return null;
-
-  const blocks = splitIntoBlocks(text, 1024);
-  const descBlocks = [];
-  let descLength = 0;
-  let index = 0;
-
-  for (; index < blocks.length; index++) {
-    const block = blocks[index];
-    const extra = descBlocks.length ? 2 + block.length : block.length;
-    if (descLength + extra > 4096) break;
-    descBlocks.push(block);
-    descLength += extra;
-  }
-
-  const fields = packBlocks(blocks.slice(index), 1024).map(formatFieldText);
-  if (fields.length > 25 || fields.some((field) => field.length > 1024)) return null;
-
-  return {
-    description: descBlocks.join('\n\n'),
-    fields,
-  };
 }
 
 function navRows() {
@@ -343,38 +311,20 @@ async function sendSection(interaction, key, source = 'nav') {
   // :name: -> <:name:id>, чтобы работали эмодзи с других серверов
   text = emojis.resolve(text);
 
-  const parts = chunkText(text, 4000);
+  const parts = packIntoEmbeds(text);
+  if (!parts.length) parts.push('\u200b');
+
   const icon = avatars.thumbnail(interaction);
   const color = isTest ? nav.TEST_SECTION_COLOR : nav.SECTION_COLOR;
+  const title = section.title ? emojis.resolve(section.title) : '';
   const extraRows = buttons.sectionRows(section, sections, source);
-
-  // Длинный раздел (например, «РОЛИ») — целиком в один embed, чтобы он не
-  // разваливался на несколько сообщений и не рвал список ролей посередине.
-  if (parts.length > 1) {
-    const packed = packIntoOneEmbed(text);
-    if (packed) {
-      const embed = new EmbedBuilder().setColor(color);
-      if (section.title) embed.setTitle(emojis.resolve(section.title));
-      if (packed.description) embed.setDescription(packed.description);
-      if (icon) embed.setThumbnail(icon);
-      for (const value of packed.fields) embed.addFields({ name: '\u200b', value });
-      if (section.image) embed.setImage(section.image);
-
-      await interaction.reply({
-        embeds: [embed],
-        components: extraRows,
-        flags: MessageFlags.Ephemeral,
-      });
-      return;
-    }
-  }
 
   const embeds = parts.map((part, index) => {
     const embed = new EmbedBuilder()
       .setColor(color)
       .setDescription(part);
     if (index === 0) {
-      if (section.title) embed.setTitle(emojis.resolve(section.title));
+      if (title) embed.setTitle(title);
       if (icon) embed.setThumbnail(icon);
     }
     return embed;
@@ -383,6 +333,14 @@ async function sendSection(interaction, key, source = 'nav') {
   // Картинка в самый низ раздела
   if (section.image && embeds.length > 0) {
     embeds[embeds.length - 1].setImage(section.image);
+  }
+
+  // Discord разрешает до 10 embed в одном сообщении и до 6000 символов суммарно.
+  // Если весь раздел помещается — отправляем все карточки одним сообщением.
+  const totalChars = parts.reduce((sum, part) => sum + part.length, 0) + title.length;
+  if (embeds.length <= 10 && totalChars <= 5950) {
+    await interaction.reply({ embeds, components: extraRows, flags: MessageFlags.Ephemeral });
+    return;
   }
 
   await interaction.reply({ embeds: [embeds[0]], components: extraRows, flags: MessageFlags.Ephemeral });
