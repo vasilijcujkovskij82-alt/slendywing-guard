@@ -276,6 +276,14 @@ function chunkText(text, size = 4000) {
   return packBlocks(splitIntoBlocks(text, size), size);
 }
 
+// В значениях полей embed заголовки «# …» не рендерятся — заменяем на жирный текст.
+function formatFieldText(text) {
+  return String(text || '').replace(
+    /^(#{1,3})[ \t]+(.+)$/gm,
+    (_, hashes, heading) => `**${heading.trim()}**`
+  );
+}
+
 // Discord: описание embed — до 4096 символов, значение поля — до 1024,
 // суммарно по embed — до 6000. Длинный текст раздела кладём в один embed:
 // описание + поля без названий, не разрывая списки ролей между сообщениями.
@@ -295,8 +303,8 @@ function packIntoOneEmbed(text, maxTotal = 5600) {
     descLength += extra;
   }
 
-  const fields = packBlocks(blocks.slice(index), 1024);
-  if (fields.length > 25) return null;
+  const fields = packBlocks(blocks.slice(index), 1024).map(formatFieldText);
+  if (fields.length > 25 || fields.some((field) => field.length > 1024)) return null;
 
   return {
     description: descBlocks.join('\n\n'),
