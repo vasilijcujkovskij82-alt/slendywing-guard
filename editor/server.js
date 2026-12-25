@@ -842,15 +842,7 @@ const server = http.createServer((req, res) => {
         return send(
           res,
           400,
-          JSON.stringify({ ok: false, error: 'Текст карточки со списком больше 4096 символов — Discord не примет.' })
-        );
-      }
-
-      if ((data.list.placeholder || '').length > 150) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Подсказка в меню выбора больше 150 символов — Discord не примет.' })
+          JSON.stringify({ ok: false, error: 'Текст заголовка списка больше 4096 символов — Discord не примет.' })
         );
       }
 

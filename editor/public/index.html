@@ -1041,19 +1041,17 @@
     </div>
 
     <div class="card">
-      <h2>Список ютуберов · меню</h2>
+      <h2>Список ютуберов · заголовок</h2>
       <div class="row">
-        <label>Текст карточки со списком (markdown Discord)</label>
+        <label>Текст заголовка списка (markdown Discord)</label>
         <textarea id="stListText" data-field="st-list-text" style="min-height:110px"></textarea>
         <div class="counter" id="stListCounter">0 / 4096</div>
       </div>
-      <div class="row">
-        <label>Подсказка в меню выбора</label>
-        <input type="text" id="stListPlaceholder" placeholder="𝄢 │ Выбери ютубера">
-      </div>
       <div class="hint">
-        Кнопка «Открыть список ютуберов» открывает карточку с меню выбора (видно только нажавшему).
-        Выбор ютубера показывает его карточку с аватаркой, цветом рамки и текстом.
+        Кнопка «Открыть список ютуберов» показывает все карточки ютуберов одним сообщением
+        (видно только нажавшему): сначала этот заголовок, затем карточки с аватаркой,
+        цветом рамки и текстом. Если карточек слишком много для одного сообщения,
+        лимиты Discord разобьют их на несколько сообщений.
       </div>
     </div>
 
@@ -2939,7 +2937,6 @@ function fillSlendytubDom() {
     stEmptyList: slendytubState.emptyListText || '',
     stEmptyApply: slendytubState.emptyApplyText || '',
     stListText: slendytubState.list?.text || '',
-    stListPlaceholder: slendytubState.list?.placeholder || '',
   };
 
   for (const [id, value] of Object.entries(values)) {
@@ -3003,10 +3000,6 @@ function bindSlendytubFields() {
     stListText: (value) => {
       slendytubState.list = slendytubState.list || {};
       slendytubState.list.text = value;
-    },
-    stListPlaceholder: (value) => {
-      slendytubState.list = slendytubState.list || {};
-      slendytubState.list.placeholder = value;
     },
   };
 
@@ -3134,7 +3127,7 @@ async function saveSlendytub() {
   slendytubState.emptyApplyText = document.getElementById('stEmptyApply').value;
   slendytubState.list = slendytubState.list || {};
   slendytubState.list.text = document.getElementById('stListText').value;
-  slendytubState.list.placeholder = document.getElementById('stListPlaceholder').value.trim();
+  delete slendytubState.list.placeholder;
   slendytubState.list.pages = slendytubState.list.pages || {};
 
   if ((slendytubState.main.text || '').length > 4096) {
@@ -3157,11 +3150,6 @@ async function saveSlendytub() {
     setStatus('Текст заглушки больше 2000 символов — Discord не примет.', 'err');
     return;
   }
-  if ((slendytubState.list.placeholder || '').length > 150) {
-    setStatus('Подсказка в меню выбора больше 150 символов — Discord не примет.', 'err');
-    return;
-  }
-
   const pages = Object.entries(slendytubState.list.pages);
   if (pages.length > 25) {
     setStatus('В списке не больше 25 ютуберов — Discord не покажет остальных.', 'err');

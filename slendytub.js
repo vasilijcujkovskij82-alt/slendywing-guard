@@ -4,8 +4,7 @@
 //
 // Настройки лежат в slendytub.json и перечитываются на лету:
 //   /slendytub -> карточка с автором, текстом и миниатюрой;
-//   «ОТКРЫТЬ СПИСОК ЮТУБЕРОВ» -> карточка со списком (меню выбора ютубера);
-//   выбор ютубера             -> его карточка с аватаркой, цветом рамки и текстом;
+//   «ОТКРЫТЬ СПИСОК ЮТУБЕРОВ» -> все карточки ютуберов одним списком в одном сообщении;
 //   «ПОДАТЬ ЗАЯВКУ»           -> пока заглушка (приём заявок закрыт).
 
 const fs = require('node:fs');
@@ -15,7 +14,6 @@ const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  StringSelectMenuBuilder,
   MessageFlags,
 } = require('discord.js');
 
@@ -25,6 +23,9 @@ const avatars = require('./avatar');
 const SLENDYTUB_PATH = path.join(__dirname, 'slendytub.json');
 const DEFAULT_COLOR = 0x262b64;
 const BANNER_FILE = 'slendytub.png';
+// Discord: не больше 10 embed'ов и 6000 символов суммарно в одном сообщении.
+const MAX_LIST_EMBEDS = 10;
+const MAX_LIST_CHARS = 6000;
 
 const FALLBACK = {
   color: '#262B64',
@@ -47,8 +48,7 @@ const FALLBACK = {
   emptyListText: 'Список ютуберов пока пуст.',
   emptyApplyText: 'Приём заявок пока не открыт.',
   list: {
-    text: '# ༻СПИСОК ЮТУБЕРОВ༺\n\n### 𝄢❔│ Выбери ютубера в меню ниже, чтобы открыть его карточку.',
-    placeholder: '𝄢 │ Выбери ютубера',
+    text: '# ༻СПИСОК ЮТУБЕРОВ༺\n\n### 𝄢❔│ Ютуберы по Slendytubbies:',
     pages: {},
   },
 };
@@ -159,50 +159,9 @@ function mainView(interaction) {
 }
 
 // ---------------------------------------------------------------------------
-// Карточка со списком ютуберов (меню выбора)
+// Список ютуберов: все карточки подряд одним сообщением
 // ---------------------------------------------------------------------------
-function listView(interaction) {
-  const data = read();
-  const list = data.list || FALLBACK.list;
-
-  const embed = new EmbedBuilder()
-    .setColor(parseColor(data.color))
-    .setAuthor(author(data, interaction))
-    .setDescription(
-      emojis.resolve(String(list.text || FALLBACK.list.text)).slice(0, 4096)
-    );
-
-  const thumbnail = avatars.thumbnail(interaction);
-  if (thumbnail) embed.setThumbnail(thumbnail);
-
-  const pages = listPages(data);
-  const components = [];
-
-  if (pages.length) {
-    const select = new StringSelectMenuBuilder()
-      .setCustomId('slendytub:pick')
-      .setPlaceholder(String(list.placeholder || FALLBACK.list.placeholder).slice(0, 150))
-      .addOptions(
-        pages.slice(0, 25).map(([key, page]) => ({
-          label: String(page.option || key).slice(0, 100),
-          value: key,
-        }))
-      );
-
-    components.push(new ActionRowBuilder().addComponents(select));
-  }
-
-  return { embeds: [embed], components, allowedMentions: { parse: [] } };
-}
-
-// ---------------------------------------------------------------------------
-// Карточка выбранного ютубера (без автора, как страницы достижений)
-// ---------------------------------------------------------------------------
-function pageView(interaction, key) {
-  const data = read();
-  const page = data.list?.pages?.[key];
-  if (!page || typeof page !== 'object') return listView(interaction);
-
+function pageEmbed(data, page) {
   const embed = new EmbedBuilder()
     .setColor(parseColor(page.color || data.color))
     .setDescription(emojis.resolve(String(page.text || ' ')).slice(0, 4096));
@@ -210,7 +169,65 @@ function pageView(interaction, key) {
   const avatar = resolveImage(page.thumbnail, '');
   if (avatar) embed.setThumbnail(avatar);
 
-  return { embeds: [embed], allowedMentions: { parse: [] } };
+  return embed;
+}
+
+// Длина текста embed'а — для проверки лимита Discord в 6000 символов на сообщение.
+function embedLength(embed) {
+  const json = embed.toJSON();
+  return (
+    (json.description?.length || 0) +
+    (json.title?.length || 0) +
+    (json.footer?.text?.length || 0) +
+    (json.author?.name?.length || 0)
+  );
+}
+
+function listViews(interaction) {
+  const data = read();
+  const pages = listPages(data);
+  if (!pages.length) return [];
+
+  const list = data.list || FALLBACK.list;
+  const header = new EmbedBuilder()
+    .setColor(parseColor(data.color))
+    .setAuthor(author(data, interaction))
+    .setDescription(emojis.resolve(String(list.text || FALLBACK.list.text)).slice(0, 4096));
+
+  const thumbnail = avatars.thumbnail(interaction);
+  if (thumbnail) header.setThumbnail(thumbnail);
+
+  const embeds = [header, ...pages.slice(0, 25).map(([, page]) => pageEmbed(data, page))];
+
+  // Обычно весь список помещается в одно сообщение. Если карточек слишком много
+  // и Discord не примет всё сразу — раскладываем на несколько сообщений.
+  const chunks = [];
+  let current = [];
+  let currentLength = 0;
+
+  for (const embed of embeds) {
+    const length = embedLength(embed);
+    if (
+      current.length &&
+      (current.length >= MAX_LIST_EMBEDS || currentLength + length > MAX_LIST_CHARS)
+    ) {
+      chunks.push(current);
+      current = [];
+      currentLength = 0;
+    }
+    current.push(embed);
+    currentLength += length;
+  }
+  if (current.length) chunks.push(current);
+
+  return chunks.map((group) => ({
+    embeds: group,
+    allowedMentions: { parse: [] },
+  }));
+}
+
+function listView(interaction) {
+  return listViews(interaction)[0] || null;
 }
 
 // ---------------------------------------------------------------------------
@@ -220,20 +237,29 @@ async function handleButton(interaction, action) {
   const data = read();
 
   if (action === 'list') {
-    if (listPages(data).length) {
+    const views = listViews(interaction);
+
+    if (!views.length) {
       await interaction.reply({
-        ...listView(interaction),
+        content: emojis
+          .resolve(String(data.emptyListText || FALLBACK.emptyListText))
+          .slice(0, 2000),
         flags: MessageFlags.Ephemeral,
       });
       return;
     }
 
     await interaction.reply({
-      content: emojis
-        .resolve(String(data.emptyListText || FALLBACK.emptyListText))
-        .slice(0, 2000),
+      ...views[0],
       flags: MessageFlags.Ephemeral,
     });
+
+    for (const view of views.slice(1)) {
+      await interaction.followUp({
+        ...view,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
     return;
   }
 
@@ -253,28 +279,11 @@ async function handleButton(interaction, action) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// Выбор ютубера в меню: ответ виден только тому, кто выбрал
-// ---------------------------------------------------------------------------
-async function handleComponent(interaction) {
-  if (!interaction.isStringSelectMenu()) return;
-  if (interaction.customId !== 'slendytub:pick') return;
-
-  const picked = interaction.values?.[0];
-  if (!picked) return;
-
-  await interaction.reply({
-    ...pageView(interaction, picked),
-    flags: MessageFlags.Ephemeral,
-  });
-}
-
 module.exports = {
   SLENDYTUB_PATH,
   read,
   mainView,
   listView,
-  pageView,
+  listViews,
   handleButton,
-  handleComponent,
 };
