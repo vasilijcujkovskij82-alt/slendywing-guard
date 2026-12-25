@@ -121,15 +121,23 @@ const FALLBACK = {
   // Личные сообщения участнику о наказании
   dm: {
     mute:
-      '# ༻Вы были замучены на сервере SlendyWing:\n' +
-      '## ༻ │Вы нарушили правило: *{ruleText}*\n' +
-      '## ༻ │Были замучены модератором: {moderator}\n\n' +
-      '## ༻ │Ваш мут пройдёт через *{expires}*',
+      '# > ༻Вы были замучены на сервере SlendyWing:\n' +
+      '## - ༻ │Вы нарушили правило: *{ruleText}*\n' +
+      '## - ༻ │Были замучены модератором: {moderator}\n\n' +
+      '# - ༻ Ваш мут пройдёт через ||*{expires}*||',
+    muteGulag:
+      '# > ༻Вас замутили + посадили в гулаг на сервере SlendyWing:\n' +
+      '## - ༻ │Вы нарушили правило: *{ruleText}*\n' +
+      '## - ༻ │Были замучены модератором: {moderator}\n\n' +
+      '# - ༻ Ваш мут пройдёт через ||*{expires}*||',
     gulag:
-      '# ༻Вас посадили в гулаг на сервере SlendyWing:\n' +
-      '## ༻ │Похоже, вы нарушили последнее правило в первом акте нарушений, и вас посадили в гулаг на 7 дней.\n' +
-      '## ༻ │Модератор: {moderator}\n' +
-      '## ༻ │Правило которое вы нарушили: *{ruleText}*',
+      '# > ༻Вас посадили в гулаг на сервере SlendyWing:\n' +
+      '## - ༻ │ Похоже, вы нарушили последнее правило в первом акте нарушений, и вас посадили в гулаг на 7 дней.\n' +
+      '## - ༻ │ Модератор: {moderator}\n' +
+      '## - ༻ │ Правило которое вы нарушили: *{ruleText}*',
+    unmuted: '# 𝄢 ✅ │Вы были досрочно размучены.',
+    muteExpired: '# 𝄢 ✅ │Время наказания истекло, не повторяйте своих ошибок.',
+    gulagReleased: '# 𝄢 ✅ │Вас выпустили с гулага.',
   },
   moderatorRoles: [],
   deniedText: '## ༻ ❌ │ Действие невозможно',
@@ -300,28 +308,25 @@ function confirmColor(data) {
   return parseColor(data?.colors?.confirm, DEFAULT_COLOR);
 }
 
-// Личные сообщения участнику: отдельно за мут и за гулаг.
+// Личные сообщения участнику: отдельно о муте, гулаге или общее при муте + гулаге.
 async function sendPunishmentDm(data, values) {
-  const dm = data.dm || FALLBACK.dm;
+  const dm = { ...FALLBACK.dm, ...(data.dm || {}) };
   const messages = [];
+  const placeholders = {
+    ruleText: values.ruleText,
+    moderator: values.moderator,
+    expires:
+      values.muteMs !== null
+        ? `<t:${Math.floor((Date.now() + values.muteMs) / 1000)}:F>`
+        : '',
+  };
 
-  if (values.muteMs !== null) {
-    messages.push(
-      fillTemplate(dm.mute || FALLBACK.dm.mute, {
-        ruleText: values.ruleText,
-        moderator: values.moderator,
-        expires: `<t:${Math.floor((Date.now() + values.muteMs) / 1000)}:F>`,
-      })
-    );
-  }
-
-  if (values.gulag) {
-    messages.push(
-      fillTemplate(dm.gulag || FALLBACK.dm.gulag, {
-        ruleText: values.ruleText,
-        moderator: values.moderator,
-      })
-    );
+  if (values.muteMs !== null && values.gulag) {
+    messages.push(fillTemplate(dm.muteGulag || FALLBACK.dm.muteGulag, placeholders));
+  } else if (values.muteMs !== null) {
+    messages.push(fillTemplate(dm.mute || FALLBACK.dm.mute, placeholders));
+  } else if (values.gulag) {
+    messages.push(fillTemplate(dm.gulag || FALLBACK.dm.gulag, placeholders));
   }
 
   let failed = false;
@@ -334,6 +339,167 @@ async function sendPunishmentDm(data, values) {
   }
 
   return failed;
+}
+
+// Короткое уведомление в ЛС: досрочный размут, окончание мута, выпуск из гулага.
+async function sendNoticeDm(user, template) {
+  if (!user?.send) return false;
+
+  try {
+    const content = emojis.resolve(String(template || '').trim()).slice(0, 2000);
+    if (!content) return true;
+    await user.send({ content });
+    return true;
+  } catch (err) {
+    console.log(`  [!] Не удалось отправить ЛС участнику: ${err.message}`);
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Уведомление об окончании мута
+// ---------------------------------------------------------------------------
+// Тайм-аут снимает сам Discord, поэтому окончание отслеживаем по таймеру.
+// Активные муты храним в файле, чтобы пережить перезапуск процесса.
+const MUTE_STATE_PATH =
+  process.env.PRED_MUTES_PATH || path.join(__dirname, 'pred-mutes.json');
+const EXPIRE_GRACE_MS = Number(process.env.PRED_EXPIRE_GRACE_MS) || 2000;
+
+let discordClient = null;
+// «гильдия:участник» -> { guildId, memberId, expiresAt, timer }
+const pendingMutes = new Map();
+
+function setClient(client) {
+  discordClient = client;
+}
+
+function muteKey(guildId, memberId) {
+  return `${guildId}:${memberId}`;
+}
+
+function saveMuteState() {
+  try {
+    const list = [...pendingMutes.values()].map(({ guildId, memberId, expiresAt }) => ({
+      guildId,
+      memberId,
+      expiresAt,
+    }));
+
+    if (!list.length) {
+      try {
+        fs.unlinkSync(MUTE_STATE_PATH);
+      } catch {}
+      return;
+    }
+
+    fs.writeFileSync(MUTE_STATE_PATH, JSON.stringify(list, null, 2) + '\n', 'utf8');
+  } catch (err) {
+    console.log(`  [!] Не удалось сохранить список мута: ${err.message}`);
+  }
+}
+
+// Мут закончился — пишем участнику в ЛС. Если тайм-аут продлили,
+// ждём новую дату окончания.
+async function notifyMuteExpired(key) {
+  const entry = pendingMutes.get(key);
+  if (!entry) return;
+
+  pendingMutes.delete(key);
+  saveMuteState();
+
+  let member = null;
+  let guild = discordClient?.guilds?.cache?.get(entry.guildId) || null;
+  if (!guild && discordClient?.guilds?.fetch) {
+    try {
+      guild = await discordClient.guilds.fetch(entry.guildId);
+    } catch {
+      guild = null;
+    }
+  }
+  if (guild) {
+    try {
+      member = await guild.members.fetch(entry.memberId);
+    } catch {
+      member = null;
+    }
+  }
+
+  const until = Number(member?.communicationDisabledUntilTimestamp || 0);
+  if (member && until && until > Date.now()) {
+    scheduleMuteExpiry({ guildId: entry.guildId, memberId: entry.memberId, expiresAt: until });
+    return;
+  }
+
+  const data = read();
+  const template = data.dm?.muteExpired || FALLBACK.dm.muteExpired;
+  let user = member?.user || null;
+  if (!user && discordClient?.users?.fetch) {
+    try {
+      user = await discordClient.users.fetch(entry.memberId);
+    } catch {
+      user = null;
+    }
+  }
+  if (!user) {
+    console.log(`  [!] Не найден участник ${entry.memberId} для ЛС об окончании мута.`);
+    return;
+  }
+
+  await sendNoticeDm(user, fillTemplate(template, {}));
+}
+
+function scheduleMuteExpiry({ guildId, memberId, expiresAt }) {
+  if (!guildId || !memberId || !Number.isFinite(expiresAt)) return;
+
+  const key = muteKey(guildId, memberId);
+  const previous = pendingMutes.get(key);
+  if (previous?.timer) clearTimeout(previous.timer);
+
+  const entry = { guildId, memberId, expiresAt, timer: null };
+  const delay = Math.max(0, expiresAt + EXPIRE_GRACE_MS - Date.now());
+  entry.timer = setTimeout(() => {
+    if (pendingMutes.get(key) !== entry) return;
+    notifyMuteExpired(key).catch((err) => {
+      console.log(`  [!] Ошибка уведомления об окончании мута: ${err.message}`);
+    });
+  }, delay);
+  entry.timer.unref?.();
+
+  pendingMutes.set(key, entry);
+  saveMuteState();
+}
+
+function clearMuteExpiry(guildId, memberId) {
+  if (!guildId || !memberId) return;
+
+  const key = muteKey(guildId, memberId);
+  const entry = pendingMutes.get(key);
+  if (!entry) return;
+
+  if (entry.timer) clearTimeout(entry.timer);
+  pendingMutes.delete(key);
+  saveMuteState();
+}
+
+// После перезапуска заново ставим таймеры для сохранённых мутов.
+function resumeMuteTimers() {
+  let list = [];
+  try {
+    if (!fs.existsSync(MUTE_STATE_PATH)) return;
+    list = JSON.parse(fs.readFileSync(MUTE_STATE_PATH, 'utf8'));
+  } catch (err) {
+    console.log(`  [!] Список мута не прочитан: ${err.message}`);
+    return;
+  }
+  if (!Array.isArray(list)) return;
+
+  for (const item of list) {
+    const guildId = String(item?.guildId || '');
+    const memberId = String(item?.memberId || '');
+    const expiresAt = Number(item?.expiresAt);
+    if (!guildId || !memberId || !Number.isFinite(expiresAt)) continue;
+    scheduleMuteExpiry({ guildId, memberId, expiresAt });
+  }
 }
 
 // Мут: «1ч», «30м», «1ч 30м», «1 час 30 минут», «7 дней».
@@ -847,6 +1013,12 @@ async function submitPred(interaction) {
       await interaction.reply(errorView(data));
       return;
     }
+
+    scheduleMuteExpiry({
+      guildId: interaction.guild?.id || '',
+      memberId: user.id,
+      expiresAt: Date.now() + muteMs,
+    });
   }
 
   if (gulag) {
@@ -911,12 +1083,11 @@ async function submitPred(interaction) {
 
     if (usedReply) await interaction.deleteReply().catch(() => {});
 
-    // Личные сообщения участнику о муте и гулаге
+    // Личные сообщения участнику о муте и гулаге (модератор — упоминанием)
     const dmFailed = await sendPunishmentDm(data, {
       user,
       ruleText: rule.text,
-      moderator:
-        interaction.member?.displayName || interaction.user?.username || 'модератор',
+      moderator: interaction.user?.id ? `<@${interaction.user.id}>` : 'модератор',
       muteMs,
       gulag,
     });
@@ -990,6 +1161,8 @@ async function unmuteMember(interaction) {
     return;
   }
 
+  clearMuteExpiry(interaction.guild?.id, memberId);
+
   const done = fillTemplate(
     data.unmute?.doneText || FALLBACK.unmute.doneText,
     { member: `<@${memberId}>` }
@@ -997,6 +1170,17 @@ async function unmuteMember(interaction) {
 
   await interaction.update(noticeView(done, releaseColor(data)));
   await removePublicationButton(interaction, messageId, `predunmute:${memberId}`);
+
+  // Досрочный размут — сообщаем участнику в ЛС
+  let dmUser = target.user || null;
+  if (!dmUser) {
+    try {
+      dmUser = await interaction.client?.users?.fetch?.(memberId);
+    } catch {
+      dmUser = null;
+    }
+  }
+  await sendNoticeDm(dmUser, data.dm?.unmuted || FALLBACK.dm.unmuted);
 }
 
 // Подтвердили выпуск — возвращаем роль участника и снимаем роль нарушителя
@@ -1036,6 +1220,17 @@ async function releaseGulag(interaction) {
 
   await interaction.update(releaseView(data, memberId));
   await removePublicationButton(interaction, messageId, `predungulag:${memberId}`);
+
+  // Выпуск из гулага — сообщаем участнику в ЛС
+  let dmUser = target.user || null;
+  if (!dmUser) {
+    try {
+      dmUser = await interaction.client?.users?.fetch?.(memberId);
+    } catch {
+      dmUser = null;
+    }
+  }
+  await sendNoticeDm(dmUser, data.dm?.gulagReleased || FALLBACK.dm.gulagReleased);
 }
 
 // ---------------------------------------------------------------------------
@@ -1057,6 +1252,9 @@ async function deletePost(interaction) {
 
 module.exports = {
   PRED_PATH,
+  setClient,
+  resumeMuteTimers,
+  sendPunishmentDm,
   mainView,
   openPointMenu,
   pickPoint,

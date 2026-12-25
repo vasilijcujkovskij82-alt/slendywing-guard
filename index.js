@@ -46,6 +46,9 @@ const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages],
 });
 
+// Модулю предупреждений нужен client: он присылает ЛС по окончании мута
+pred.setClient(client);
+
 // ---------------------------------------------------------------------------
 // Запретить роли "Нарушитель" видеть канал и заходить в него
 // ---------------------------------------------------------------------------
@@ -313,6 +316,9 @@ async function start() {
   started = true;
 
   await client.guilds.fetch();
+
+  // Возобновляем таймеры окончания мута, если бот перезапускался
+  pred.resumeMuteTimers();
 
   console.log('');
   console.log(`  Бот запущен: ${client.user.tag}`);

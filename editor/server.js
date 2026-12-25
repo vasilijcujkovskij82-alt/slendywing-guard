@@ -1154,6 +1154,23 @@ const server = http.createServer((req, res) => {
         );
       }
 
+      for (const [id, label] of [
+        ['mute', 'при муте'],
+        ['muteGulag', 'при муте и гулаге'],
+        ['gulag', 'при гулаге'],
+        ['unmuted', 'при досрочном размуте'],
+        ['muteExpired', 'по окончании мута'],
+        ['gulagReleased', 'при выпуске из гулага'],
+      ]) {
+        if ((data.dm?.[id] || '').length > 2000) {
+          return send(
+            res,
+            400,
+            JSON.stringify({ ok: false, error: `Текст ЛС ${label} больше 2000 символов — Discord не примет.` })
+          );
+        }
+      }
+
       if ((data.deniedText || '').length > 2000) {
         return send(
           res,

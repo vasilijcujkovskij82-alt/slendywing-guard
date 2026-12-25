@@ -756,13 +756,35 @@
         <div class="counter" id="predDmMuteCounter">0 / 2000</div>
       </div>
       <div class="row">
+        <label>ЛС при муте и гулаге сразу (markdown Discord)</label>
+        <textarea id="predDmMuteGulag" data-field="pred-dm-mute-gulag" style="min-height:140px"></textarea>
+        <div class="counter" id="predDmMuteGulagCounter">0 / 2000</div>
+      </div>
+      <div class="row">
         <label>ЛС при гулаге (markdown Discord)</label>
         <textarea id="predDmGulag" data-field="pred-dm-gulag" style="min-height:120px"></textarea>
         <div class="counter" id="predDmGulagCounter">0 / 2000</div>
       </div>
+      <div class="row">
+        <label>ЛС при досрочном размуте</label>
+        <textarea id="predDmUnmuted" data-field="pred-dm-unmuted" style="min-height:60px"></textarea>
+        <div class="counter" id="predDmUnmutedCounter">0 / 2000</div>
+      </div>
+      <div class="row">
+        <label>ЛС по окончании мута</label>
+        <textarea id="predDmMuteExpired" data-field="pred-dm-mute-expired" style="min-height:60px"></textarea>
+        <div class="counter" id="predDmMuteExpiredCounter">0 / 2000</div>
+      </div>
+      <div class="row">
+        <label>ЛС при выпуске из гулага</label>
+        <textarea id="predDmGulagReleased" data-field="pred-dm-gulag-released" style="min-height:60px"></textarea>
+        <div class="counter" id="predDmGulagReleasedCounter">0 / 2000</div>
+      </div>
       <div class="hint">
-        Плейсхолдеры: <b>{ruleText}</b> — полное правило, <b>{moderator}</b> — ник модератора,
-        <b>{expires}</b> — дата и время окончания мута. ЛС отправляются только когда выдан мут или гулаг.
+        Плейсхолдеры: <b>{ruleText}</b> — полное правило, <b>{moderator}</b> — упоминание модератора,
+        <b>{expires}</b> — дата и время окончания мута. ЛС при муте и гулаге приходят при выдаче наказания
+        (если выданы сразу оба — уходит общее ЛС). ЛС о досрочном размуте, окончании мута и выпуске
+        из гулага приходят автоматически.
       </div>
     </div>
 
@@ -3529,6 +3551,20 @@ function updatePredCounters() {
     dmGulagCounter.textContent = `${dmGulag.value.length} / 2000`;
     dmGulagCounter.style.color = dmGulag.value.length > 2000 ? '#f08a8a' : '';
   }
+
+  for (const [id, counterId] of [
+    ['predDmMuteGulag', 'predDmMuteGulagCounter'],
+    ['predDmUnmuted', 'predDmUnmutedCounter'],
+    ['predDmMuteExpired', 'predDmMuteExpiredCounter'],
+    ['predDmGulagReleased', 'predDmGulagReleasedCounter'],
+  ]) {
+    const field = document.getElementById(id);
+    const counter = document.getElementById(counterId);
+    if (field && counter) {
+      counter.textContent = `${field.value.length} / 2000`;
+      counter.style.color = field.value.length > 2000 ? '#f08a8a' : '';
+    }
+  }
 }
 
 function fillPredDom() {
@@ -3552,7 +3588,11 @@ function fillPredDom() {
     predPubAuthor: predState.publication?.author || '',
     predPubDescription: predState.publication?.description || '',
     predDmMute: predState.dm?.mute || '',
+    predDmMuteGulag: predState.dm?.muteGulag || '',
     predDmGulag: predState.dm?.gulag || '',
+    predDmUnmuted: predState.dm?.unmuted || '',
+    predDmMuteExpired: predState.dm?.muteExpired || '',
+    predDmGulagReleased: predState.dm?.gulagReleased || '',
     predModRoles: (predState.moderatorRoles || []).join(', '),
     predDeniedText: predState.deniedText || '',
     predReleaseText: predState.gulag?.releaseText || '',
@@ -3633,7 +3673,11 @@ function bindPredFields() {
     predPubAuthor: (value) => { predState.publication = predState.publication || {}; predState.publication.author = value; },
     predPubDescription: (value) => { predState.publication = predState.publication || {}; predState.publication.description = value; },
     predDmMute: (value) => { predState.dm = predState.dm || {}; predState.dm.mute = value; },
+    predDmMuteGulag: (value) => { predState.dm = predState.dm || {}; predState.dm.muteGulag = value; },
     predDmGulag: (value) => { predState.dm = predState.dm || {}; predState.dm.gulag = value; },
+    predDmUnmuted: (value) => { predState.dm = predState.dm || {}; predState.dm.unmuted = value; },
+    predDmMuteExpired: (value) => { predState.dm = predState.dm || {}; predState.dm.muteExpired = value; },
+    predDmGulagReleased: (value) => { predState.dm = predState.dm || {}; predState.dm.gulagReleased = value; },
     predModRoles: (value) => { predState.moderatorRoles = parseIdList(value); },
     predDeniedText: (value) => { predState.deniedText = value; },
     predReleaseText: (value) => { predState.gulag = predState.gulag || {}; predState.gulag.releaseText = value; },
@@ -3675,7 +3719,8 @@ function bindPredFields() {
     el.addEventListener('input', () => {
       if (!predState) return;
       apply(el.value);
-      if (id === 'predMainText' || id === 'predPubContent' || id === 'predPubDescription') {
+      if (id === 'predMainText' || id === 'predPubContent' || id === 'predPubDescription' ||
+          id.startsWith('predDm')) {
         updatePredCounters();
       }
     });
@@ -3708,6 +3753,19 @@ async function savePred() {
   if ((predState.gulag?.releaseText || '').length > 2000) {
     setStatus('Текст выпуска из гулага больше 2000 символов — Discord не примет.', 'err');
     return;
+  }
+  for (const [id, label] of [
+    ['mute', 'при муте'],
+    ['muteGulag', 'при муте и гулаге'],
+    ['gulag', 'при гулаге'],
+    ['unmuted', 'при досрочном размуте'],
+    ['muteExpired', 'по окончании мута'],
+    ['gulagReleased', 'при выпуске из гулага'],
+  ]) {
+    if ((predState.dm?.[id] || '').length > 2000) {
+      setStatus(`Текст ЛС ${label} больше 2000 символов — Discord не примет.`, 'err');
+      return;
+    }
   }
   if (predState.mute) {
     const maxHours = Number(predState.mute.maxHours);
