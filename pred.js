@@ -136,8 +136,8 @@ const FALLBACK = {
       '## - ༻ │ Модератор: {moderator}\n' +
       '## - ༻ │ Правило которое вы нарушили: *{ruleText}*',
     unmuted: '# 𝄢 ✅ │Вы были досрочно размучены.',
-    muteExpired: '# 𝄢 ✅ │Время наказания истекло, не повторяйте своих ошибок.',
-    gulagReleased: '# 𝄢 ✅ │Вас выпустили с гулага.',
+    muteExpired: '# 𝄢 ✅ │Время наказания истекло, в след не повторяйте своих ошибок.',
+    gulagReleased: '# 𝄢 ✅ │Вас выпустили из гулага.',
   },
   moderatorRoles: [],
   deniedText: '## ༻ ❌ │ Действие невозможно',
@@ -341,14 +341,25 @@ async function sendPunishmentDm(data, values) {
   return failed;
 }
 
-// Короткое уведомление в ЛС: досрочный размут, окончание мута, выпуск из гулага.
-async function sendNoticeDm(user, template) {
+// Короткое уведомление в ЛС в рамке — как уведомления в командах:
+// досрочный размут, окончание мута, выпуск из гулага.
+async function sendNoticeDm(data, user, template) {
   if (!user?.send) return false;
 
   try {
     const content = emojis.resolve(String(template || '').trim()).slice(0, 2000);
     if (!content) return true;
-    await user.send({ content });
+
+    await user.send({
+      flags: MessageFlags.IsComponentsV2,
+      components: [
+        new ContainerBuilder()
+          .setAccentColor(releaseColor(data))
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(content)
+          ),
+      ],
+    });
     return true;
   } catch (err) {
     console.log(`  [!] Не удалось отправить ЛС участнику: ${err.message}`);
@@ -445,7 +456,7 @@ async function notifyMuteExpired(key) {
     return;
   }
 
-  await sendNoticeDm(user, fillTemplate(template, {}));
+  await sendNoticeDm(data, user, fillTemplate(template, {}));
 }
 
 function scheduleMuteExpiry({ guildId, memberId, expiresAt }) {
@@ -1180,7 +1191,7 @@ async function unmuteMember(interaction) {
       dmUser = null;
     }
   }
-  await sendNoticeDm(dmUser, data.dm?.unmuted || FALLBACK.dm.unmuted);
+  await sendNoticeDm(data, dmUser, data.dm?.unmuted || FALLBACK.dm.unmuted);
 }
 
 // Подтвердили выпуск — возвращаем роль участника и снимаем роль нарушителя
@@ -1230,7 +1241,7 @@ async function releaseGulag(interaction) {
       dmUser = null;
     }
   }
-  await sendNoticeDm(dmUser, data.dm?.gulagReleased || FALLBACK.dm.gulagReleased);
+  await sendNoticeDm(data, dmUser, data.dm?.gulagReleased || FALLBACK.dm.gulagReleased);
 }
 
 // ---------------------------------------------------------------------------
