@@ -520,60 +520,6 @@ const server = http.createServer((req, res) => {
         }
       }
 
-      if ((data.main.text || '').length > 4096) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст главной карточки больше 4096 символов — Discord не примет.' })
-        );
-      }
-
-      if ((data.publication.text || '').length > 4096) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст публикации больше 4096 символов — Discord не примет.' })
-        );
-      }
-
-      if ((data.modal?.title || '').length > 45) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Заголовок окна больше 45 символов — Discord не примет.' })
-        );
-      }
-
-      for (const [id, label] of [
-        ['ratingLabel', 'Оценка от 1 до 5'],
-        ['plusLabel', 'Плюсы'],
-        ['minusLabel', 'Минусы'],
-        ['otherLabel', 'Отзыв'],
-      ]) {
-        if ((data.modal?.[id] || '').length > 45) {
-          return send(
-            res,
-            400,
-            JSON.stringify({ ok: false, error: `Подпись поля «${label}» больше 45 символов — Discord не примет.` })
-          );
-        }
-      }
-
-      for (const [id, label] of [
-        ['ratingPlaceholder', 'Оценка от 1 до 5'],
-        ['plusPlaceholder', 'Плюсы'],
-        ['minusPlaceholder', 'Минусы'],
-        ['otherPlaceholder', 'Отзыв'],
-      ]) {
-        if ((data.modal?.[id] || '').length > 100) {
-          return send(
-            res,
-            400,
-            JSON.stringify({ ok: false, error: `Подсказка в поле «${label}» больше 100 символов — Discord не примет.` })
-          );
-        }
-      }
-
       try {
         fs.writeFileSync(OTZIVY_PATH, JSON.stringify(data, null, 2) + '\n', 'utf8');
       } catch (err) {
@@ -632,13 +578,6 @@ const server = http.createServer((req, res) => {
         }
         if (typeof game.text !== 'string') {
           return send(res, 400, JSON.stringify({ ok: false, error: `У игры ${key} нет текста` }));
-        }
-        if (game.text.length > 4096) {
-          return send(
-            res,
-            400,
-            JSON.stringify({ ok: false, error: `Текст игры ${key} больше 4096 символов — Discord не примет.` })
-          );
         }
         if (game.achievements !== 'yes' && game.achievements !== 'no') {
           return send(
@@ -725,14 +664,6 @@ const server = http.createServer((req, res) => {
         return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля pages' }));
       }
 
-      if ((data.main.text || '').length > 4096) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст главной карточки больше 4096 символов — Discord не примет.' })
-        );
-      }
-
       for (const [key, page] of Object.entries(data.pages)) {
         if (!page || typeof page !== 'object') {
           return send(res, 400, JSON.stringify({ ok: false, error: `Страница ${key} должна быть объектом` }));
@@ -740,7 +671,6 @@ const server = http.createServer((req, res) => {
 
         // Страница может состоять из нескольких рамок (embeds), иначе — одна рамка.
         const sections = Array.isArray(page.embeds) && page.embeds.length ? page.embeds : [page];
-        let total = 0;
 
         for (const section of sections) {
           if (!section || typeof section !== 'object') {
@@ -750,23 +680,6 @@ const server = http.createServer((req, res) => {
               JSON.stringify({ ok: false, error: `На странице ${key} рамка должна быть объектом` })
             );
           }
-          const text = typeof section.text === 'string' ? section.text : '';
-          if (text.length > 4096) {
-            return send(
-              res,
-              400,
-              JSON.stringify({ ok: false, error: `Текст рамки на странице ${key} больше 4096 символов.` })
-            );
-          }
-          total += text.length;
-        }
-
-        if (total > 6000) {
-          return send(
-            res,
-            400,
-            JSON.stringify({ ok: false, error: `Страница ${key}: суммарно больше 6000 символов — Discord не примет.` })
-          );
         }
       }
 
@@ -822,43 +735,6 @@ const server = http.createServer((req, res) => {
         return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля list.pages' }));
       }
 
-      if ((data.author || '').length > 256) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Имя автора больше 256 символов — Discord не примет.' })
-        );
-      }
-
-      if ((data.main.text || '').length > 4096) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст главной карточки больше 4096 символов — Discord не примет.' })
-        );
-      }
-
-      for (const [key, label] of [
-        ['list', 'Открыть список ютуберов'],
-        ['apply', 'Подать заявку'],
-      ]) {
-        if ((data.buttons[key] || '').length > 80) {
-          return send(
-            res,
-            400,
-            JSON.stringify({ ok: false, error: `Подпись кнопки «${label}» больше 80 символов — Discord не примет.` })
-          );
-        }
-      }
-
-      if ((data.emptyListText || '').length > 2000) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст «заглушка списка» больше 2000 символов — Discord не примет.' })
-        );
-      }
-
       if (!data.apply || typeof data.apply !== 'object' || Array.isArray(data.apply)) {
         return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля apply' }));
       }
@@ -871,59 +747,12 @@ const server = http.createServer((req, res) => {
         return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля apply.publication' }));
       }
 
-      for (const [key, label] of [
-        ['title', 'Заголовок окна анкеты'],
-        ['channelLabel', 'Ссылка на ваш канал'],
-        ['avatarLabel', 'Аватарка вашего канала'],
-        ['socialLabel', 'Ссылка на ваши социальные сети'],
-      ]) {
-        if (String(data.apply[key] ?? '').length > 45) {
-          return send(
-            res,
-            400,
-            JSON.stringify({ ok: false, error: `«${label}» больше 45 символов — Discord не примет.` })
-          );
-        }
-      }
-
-      if (String(data.apply.confirmButton ?? '').length > 80) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Подпись кнопки «Я УВЕРЕН» больше 80 символов — Discord не примет.' })
-        );
-      }
-
-      if (String(data.apply.confirmText ?? '').length > 4096) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст предупреждения больше 4096 символов — Discord не примет.' })
-        );
-      }
-
-      if (String(data.apply.incompleteText ?? '').length > 2000) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст «Если поля не заполнены» больше 2000 символов — Discord не примет.' })
-        );
-      }
-
       const applyChannelId = String(data.apply.channelId ?? '').trim();
       if (applyChannelId && !/^\d{17,20}$/.test(applyChannelId)) {
         return send(
           res,
           400,
           JSON.stringify({ ok: false, error: 'ID канала для заявок: 17–20 цифр или пусто.' })
-        );
-      }
-
-      if (String(data.apply.publication.text ?? '').length > 4096) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст публикации заявки больше 4096 символов — Discord не примет.' })
         );
       }
 
@@ -950,22 +779,6 @@ const server = http.createServer((req, res) => {
             res,
             400,
             JSON.stringify({ ok: false, error: `Ютубер ${key} должен быть объектом` })
-          );
-        }
-
-        if ((page.option || '').length > 100) {
-          return send(
-            res,
-            400,
-            JSON.stringify({ ok: false, error: `Название ютубера «${key}» больше 100 символов — Discord не примет.` })
-          );
-        }
-
-        if ((page.text || '').length > 4096) {
-          return send(
-            res,
-            400,
-            JSON.stringify({ ok: false, error: `Текст карточки ютубера «${key}» больше 4096 символов — Discord не примет.` })
           );
         }
       }
@@ -1008,44 +821,6 @@ const server = http.createServer((req, res) => {
 
       if (!data || typeof data !== 'object' || !data.main || typeof data.main !== 'object') {
         return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля main' }));
-      }
-
-      if ((data.main.text || '').length > 4096) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст главной карточки больше 4096 символов — Discord не примет.' })
-        );
-      }
-
-      if ((data.publication?.text || '').length > 2000) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст над карточкой больше 2000 символов — Discord не примет.' })
-        );
-      }
-
-      if ((data.publication?.description || '').length > 2000) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Строка ссылки на видео больше 2000 символов — Discord не примет.' })
-        );
-      }
-
-      for (const [key, label] of [
-        ['pending', 'На рассмотрении'],
-        ['accepted', 'Принято'],
-        ['rejected', 'Отклонено'],
-      ]) {
-        if ((data.status?.[key] || '').length > 2000) {
-          return send(
-            res,
-            400,
-            JSON.stringify({ ok: false, error: `Статус «${label}» больше 2000 символов — Discord не примет.` })
-          );
-        }
       }
 
       if (data.thread?.autoArchiveDuration !== undefined) {
@@ -1103,38 +878,6 @@ const server = http.createServer((req, res) => {
         return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля publication' }));
       }
 
-      if ((data.main.text || '').length > 4096) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст главной карточки больше 4096 символов — Discord не примет.' })
-        );
-      }
-
-      if ((data.publication.content || '').length > 2000) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст над карточкой больше 2000 символов — Discord не примет.' })
-        );
-      }
-
-      if ((data.publication.description || '').length > 4096) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Описание карточки больше 4096 символов — Discord не примет.' })
-        );
-      }
-
-      if ((data.publication.author || '').length > 256) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Автор карточки больше 256 символов — Discord не примет.' })
-        );
-      }
-
       if (data.mute) {
         const maxHours = Number(data.mute.maxHours);
         if (!Number.isFinite(maxHours) || maxHours < 1 || maxHours > 672) {
@@ -1142,65 +885,6 @@ const server = http.createServer((req, res) => {
             res,
             400,
             JSON.stringify({ ok: false, error: 'Максимум мута должен быть от 1 до 672 часов.' })
-          );
-        }
-      }
-
-      if ((data.gulag?.releaseText || '').length > 2000) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст выпуска из гулага больше 2000 символов — Discord не примет.' })
-        );
-      }
-
-      for (const [id, label] of [
-        ['mute', 'при муте'],
-        ['muteGulag', 'при муте и гулаге'],
-        ['gulag', 'при гулаге'],
-        ['unmuted', 'при досрочном размуте'],
-        ['muteExpired', 'по окончании мута'],
-        ['gulagReleased', 'при выпуске из гулага'],
-      ]) {
-        if ((data.dm?.[id] || '').length > 2000) {
-          return send(
-            res,
-            400,
-            JSON.stringify({ ok: false, error: `Текст ЛС ${label} больше 2000 символов — Discord не примет.` })
-          );
-        }
-      }
-
-      if ((data.deniedText || '').length > 2000) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст при запрете действия больше 2000 символов — Discord не примет.' })
-        );
-      }
-
-      if ((data.modal?.title || '').length > 45) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Заголовок окна больше 45 символов — Discord не примет.' })
-        );
-      }
-
-      for (const [id, label] of [
-        ['memberLabel', 'Участник'],
-        ['pointLabel', 'Пункт'],
-        ['ruleLabel', 'Правило'],
-        ['countLabel', 'Кол-во предупреждений за акт'],
-        ['actLabel', 'Акт'],
-        ['muteLabel', 'Выдача мута'],
-        ['gulagLabel', 'Посадить в гулаг?'],
-      ]) {
-        if ((data.modal?.[id] || '').length > 45) {
-          return send(
-            res,
-            400,
-            JSON.stringify({ ok: false, error: `Подпись поля «${label}» больше 45 символов — Discord не примет.` })
           );
         }
       }
