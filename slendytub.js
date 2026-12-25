@@ -48,7 +48,6 @@ const FALLBACK = {
   emptyListText: 'Список ютуберов пока пуст.',
   emptyApplyText: 'Приём заявок пока не открыт.',
   list: {
-    text: '# ༻СПИСОК ЮТУБЕРОВ༺\n\n### 𝄢❔│ Ютуберы по Slendytubbies:',
     pages: {},
   },
 };
@@ -188,16 +187,8 @@ function listViews(interaction) {
   const pages = listPages(data);
   if (!pages.length) return [];
 
-  const list = data.list || FALLBACK.list;
-  const header = new EmbedBuilder()
-    .setColor(parseColor(data.color))
-    .setAuthor(author(data, interaction))
-    .setDescription(emojis.resolve(String(list.text || FALLBACK.list.text)).slice(0, 4096));
-
-  const thumbnail = avatars.thumbnail(interaction);
-  if (thumbnail) header.setThumbnail(thumbnail);
-
-  const embeds = [header, ...pages.slice(0, 25).map(([, page]) => pageEmbed(data, page))];
+  // Без карточки-заголовка: список начинается сразу с карточек ютуберов.
+  const embeds = pages.slice(0, 25).map(([, page]) => pageEmbed(data, page));
 
   // Обычно весь список помещается в одно сообщение. Если карточек слишком много
   // и Discord не примет всё сразу — раскладываем на несколько сообщений.

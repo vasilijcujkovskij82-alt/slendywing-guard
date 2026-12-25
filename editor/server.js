@@ -838,14 +838,6 @@ const server = http.createServer((req, res) => {
         );
       }
 
-      if ((data.list.text || '').length > 4096) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, error: 'Текст заголовка списка больше 4096 символов — Discord не примет.' })
-        );
-      }
-
       for (const [key, label] of [
         ['list', 'Открыть список ютуберов'],
         ['apply', 'Подать заявку'],
@@ -902,7 +894,7 @@ const server = http.createServer((req, res) => {
           return send(
             res,
             400,
-            JSON.stringify({ ok: false, error: `Название ютубера «${key}» в меню больше 100 символов — Discord не примет.` })
+            JSON.stringify({ ok: false, error: `Название ютубера «${key}» больше 100 символов — Discord не примет.` })
           );
         }
 

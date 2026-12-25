@@ -1041,25 +1041,13 @@
     </div>
 
     <div class="card">
-      <h2>Список ютуберов · заголовок</h2>
-      <div class="row">
-        <label>Текст заголовка списка (markdown Discord)</label>
-        <textarea id="stListText" data-field="st-list-text" style="min-height:110px"></textarea>
-        <div class="counter" id="stListCounter">0 / 4096</div>
-      </div>
-      <div class="hint">
-        Кнопка «Открыть список ютуберов» показывает все карточки ютуберов одним сообщением
-        (видно только нажавшему): сначала этот заголовок, затем карточки с аватаркой,
-        цветом рамки и текстом. Если карточек слишком много для одного сообщения,
-        лимиты Discord разобьют их на несколько сообщений.
-      </div>
-    </div>
-
-    <div class="card">
       <h2>Ютуберы</h2>
       <div id="stPages"></div>
       <button class="btn" id="addStPageBtn" type="button">+ Ютубер</button>
       <div class="hint">
+        Кнопка «Открыть список ютуберов» показывает все карточки ютуберов одним сообщением
+        (видно только нажавшему); если карточек слишком много, лимиты Discord разобьют их
+        на несколько сообщений.<br>
         Аватарка — имя файла из assets или полная ссылка. Цвет рамки можно писать как
         «255 226 108» или «#FFE26C». В списке может быть до 25 ютуберов.
       </div>
@@ -2910,7 +2898,6 @@ function updateStCounter(elId, counterId) {
 
 function updateSlendytubCounters() {
   updateStCounter('stMainText', 'stMainCounter');
-  updateStCounter('stListText', 'stListCounter');
 }
 
 function slendytubPages() {
@@ -2936,7 +2923,6 @@ function fillSlendytubDom() {
     stBtnApply: slendytubState.buttons?.apply || '',
     stEmptyList: slendytubState.emptyListText || '',
     stEmptyApply: slendytubState.emptyApplyText || '',
-    stListText: slendytubState.list?.text || '',
   };
 
   for (const [id, value] of Object.entries(values)) {
@@ -2997,10 +2983,6 @@ function bindSlendytubFields() {
     },
     stEmptyList: (value) => { slendytubState.emptyListText = value; },
     stEmptyApply: (value) => { slendytubState.emptyApplyText = value; },
-    stListText: (value) => {
-      slendytubState.list = slendytubState.list || {};
-      slendytubState.list.text = value;
-    },
   };
 
   for (const [id, apply] of Object.entries(fields)) {
@@ -3009,7 +2991,7 @@ function bindSlendytubFields() {
     el.addEventListener('input', () => {
       if (!slendytubState) return;
       apply(el.value);
-      if (id === 'stMainText' || id === 'stListText') updateSlendytubCounters();
+      if (id === 'stMainText') updateSlendytubCounters();
     });
   }
 
@@ -3064,7 +3046,7 @@ function renderStPages() {
         <button class="btn danger" type="button" data-st-del>Удалить</button>
       </div>
       <div class="grid">
-        <div class="row"><label>Название в меню выбора</label><input type="text" data-st-option value="${escapeAttr(page.option || '')}"></div>
+        <div class="row"><label>Название ютубера</label><input type="text" data-st-option value="${escapeAttr(page.option || '')}"></div>
         <div class="row"><label>Цвет рамки</label><input type="text" data-st-color value="${escapeAttr(page.color || '')}" placeholder="255 226 108"></div>
       </div>
       <div class="row"><label>Аватарка (URL или имя файла из assets)</label><input type="text" data-st-thumb value="${escapeAttr(page.thumbnail || '')}" placeholder="slendytub-gorbusik.png"></div>
@@ -3126,16 +3108,11 @@ async function saveSlendytub() {
   slendytubState.emptyListText = document.getElementById('stEmptyList').value;
   slendytubState.emptyApplyText = document.getElementById('stEmptyApply').value;
   slendytubState.list = slendytubState.list || {};
-  slendytubState.list.text = document.getElementById('stListText').value;
-  delete slendytubState.list.placeholder;
+  delete slendytubState.list.text;
   slendytubState.list.pages = slendytubState.list.pages || {};
 
   if ((slendytubState.main.text || '').length > 4096) {
     setStatus('Текст главной карточки больше 4096 символов — Discord не примет.', 'err');
-    return;
-  }
-  if ((slendytubState.list.text || '').length > 4096) {
-    setStatus('Текст карточки со списком больше 4096 символов — Discord не примет.', 'err');
     return;
   }
   if ((slendytubState.author || '').length > 256) {
@@ -3161,7 +3138,7 @@ async function saveSlendytub() {
       return;
     }
     if ((page.option || '').length > 100) {
-      setStatus(`Название ютубера «${page.option || key}» в меню больше 100 символов — Discord не примет.`, 'err');
+      setStatus(`Название ютубера «${page.option || key}» больше 100 символов — Discord не примет.`, 'err');
       return;
     }
     if ((page.text || '').length > 4096) {
