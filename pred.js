@@ -309,6 +309,7 @@ function confirmColor(data) {
 }
 
 // Личные сообщения участнику: отдельно о муте, гулаге или общее при муте + гулаге.
+// Каждое приходит в рамке (Components V2) цветом из «Цвет рамки» pred.json.
 async function sendPunishmentDm(data, values) {
   const dm = { ...FALLBACK.dm, ...(data.dm || {}) };
   const messages = [];
@@ -331,8 +332,20 @@ async function sendPunishmentDm(data, values) {
 
   let failed = false;
   for (const message of messages) {
+    const content = emojis.resolve(String(message || '').trim()).slice(0, 2000);
+    if (!content) continue;
+
     try {
-      await values.user.send({ content: message.slice(0, 2000) });
+      await values.user.send({
+        flags: MessageFlags.IsComponentsV2,
+        components: [
+          new ContainerBuilder()
+            .setAccentColor(parseColor(data.color))
+            .addTextDisplayComponents(
+              new TextDisplayBuilder().setContent(content)
+            ),
+        ],
+      });
     } catch {
       failed = true;
     }
