@@ -123,8 +123,13 @@ function mainView(interaction) {
       emojis.resolve(String(data.main?.text || FALLBACK.main.text)).slice(0, 4096)
     );
 
+  // Миниатюра в правом верхнем углу — аватарка SW, как на остальных карточках.
+  const thumbnail = avatars.thumbnail(interaction);
+  if (thumbnail) embed.setThumbnail(thumbnail);
+
+  // Большая картинка внизу карточки.
   const banner = resolveImage(data.main?.image, BANNER_FILE);
-  if (banner) embed.setThumbnail(banner);
+  if (banner) embed.setImage(banner);
 
   const buttons = data.buttons || {};
   const row = new ActionRowBuilder().addComponents(
