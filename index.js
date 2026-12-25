@@ -217,21 +217,91 @@ const COMMANDS = [
 // ---------------------------------------------------------------------------
 // Навигация: меню и вывод разделов
 // ---------------------------------------------------------------------------
-function chunkText(text, size = 1900) {
-  const out = [];
+function splitIntoBlocks(text, maxBlockLength = 1024) {
+  const paragraphs = String(text || '').replace(/\r\n/g, '\n').split(/\n{2,}/);
+  const blocks = [];
+
+  for (const paragraph of paragraphs) {
+    if (!paragraph) continue;
+    if (paragraph.length <= maxBlockLength) {
+      blocks.push(paragraph);
+      continue;
+    }
+
+    let current = '';
+    for (const line of paragraph.split('\n')) {
+      if (line.length > maxBlockLength) {
+        if (current) {
+          blocks.push(current);
+          current = '';
+        }
+        for (let i = 0; i < line.length; i += maxBlockLength) {
+          blocks.push(line.slice(i, i + maxBlockLength));
+        }
+        continue;
+      }
+
+      const candidate = current ? `${current}\n${line}` : line;
+      if (candidate.length > maxBlockLength && current) {
+        blocks.push(current);
+        current = line;
+      } else {
+        current = candidate;
+      }
+    }
+    if (current) blocks.push(current);
+  }
+
+  return blocks;
+}
+
+function packBlocks(blocks, size) {
+  const parts = [];
   let current = '';
 
-  for (const line of text.split('\n')) {
-    const candidate = current ? `${current}\n${line}` : line;
+  for (const block of blocks) {
+    const candidate = current ? `${current}\n\n${block}` : block;
     if (candidate.length > size && current) {
-      out.push(current);
-      current = line;
+      parts.push(current);
+      current = block;
     } else {
       current = candidate;
     }
   }
-  if (current) out.push(current);
-  return out;
+  if (current) parts.push(current);
+  return parts;
+}
+
+function chunkText(text, size = 4000) {
+  return packBlocks(splitIntoBlocks(text, size), size);
+}
+
+// Discord: описание embed — до 4096 символов, значение поля — до 1024,
+// суммарно по embed — до 6000. Длинный текст раздела кладём в один embed:
+// описание + поля без названий, не разрывая списки ролей между сообщениями.
+function packIntoOneEmbed(text, maxTotal = 5600) {
+  if (!text || text.length > maxTotal) return null;
+
+  const blocks = splitIntoBlocks(text, 1024);
+  const descBlocks = [];
+  let descLength = 0;
+  let index = 0;
+
+  for (; index < blocks.length; index++) {
+    const block = blocks[index];
+    const extra = descBlocks.length ? 2 + block.length : block.length;
+    if (descLength + extra > 4096) break;
+    descBlocks.push(block);
+    descLength += extra;
+  }
+
+  const fields = packBlocks(blocks.slice(index), 1024);
+  if (fields.length > 25) return null;
+
+  return {
+    description: descBlocks.join('\n\n'),
+    fields,
+  };
 }
 
 function navRows() {
@@ -267,10 +337,33 @@ async function sendSection(interaction, key, source = 'nav') {
 
   const parts = chunkText(text, 4000);
   const icon = avatars.thumbnail(interaction);
+  const color = isTest ? nav.TEST_SECTION_COLOR : nav.SECTION_COLOR;
+  const extraRows = buttons.sectionRows(section, sections, source);
+
+  // Длинный раздел (например, «РОЛИ») — целиком в один embed, чтобы он не
+  // разваливался на несколько сообщений и не рвал список ролей посередине.
+  if (parts.length > 1) {
+    const packed = packIntoOneEmbed(text);
+    if (packed) {
+      const embed = new EmbedBuilder().setColor(color);
+      if (section.title) embed.setTitle(emojis.resolve(section.title));
+      if (packed.description) embed.setDescription(packed.description);
+      if (icon) embed.setThumbnail(icon);
+      for (const value of packed.fields) embed.addFields({ name: '\u200b', value });
+      if (section.image) embed.setImage(section.image);
+
+      await interaction.reply({
+        embeds: [embed],
+        components: extraRows,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+  }
 
   const embeds = parts.map((part, index) => {
     const embed = new EmbedBuilder()
-      .setColor(isTest ? nav.TEST_SECTION_COLOR : nav.SECTION_COLOR)
+      .setColor(color)
       .setDescription(part);
     if (index === 0) {
       if (section.title) embed.setTitle(emojis.resolve(section.title));
@@ -283,9 +376,6 @@ async function sendSection(interaction, key, source = 'nav') {
   if (section.image && embeds.length > 0) {
     embeds[embeds.length - 1].setImage(section.image);
   }
-
-  // Дополнительные кнопки внутри раздела (например, «ДОСКА ПОЧЕТА» в «О SlendyWing»)
-  const extraRows = buttons.sectionRows(section, sections, source);
 
   await interaction.reply({ embeds: [embeds[0]], components: extraRows, flags: MessageFlags.Ephemeral });
 
