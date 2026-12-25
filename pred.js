@@ -97,7 +97,7 @@ const FALLBACK = {
     listEmpty: 'Список правил пуст — заполни раздел «ПРАВИЛА» в навигации.',
     rulesUpdated: 'Список правил обновился, нажми «➕» ещё раз.',
     noMember: 'Выбери участника.',
-    badCountAct: 'Выбери кол-во предупреждений (1–3) и акт (1–2).',
+    badCountAct: 'Выбери кол-во предупреждений (1–5) и акт (1–2).',
     muteRequired: 'Укажи мут — без него предупреждение не выдаётся.',
     muteFormat:
       'Мут не понял. Напиши так: 30м, 1ч, 1ч 30м. Максимум — {max} часов (7 дней).',
@@ -477,7 +477,7 @@ function mainView(interaction) {
 // ---------------------------------------------------------------------------
 // Окно выдачи предупреждения
 // ---------------------------------------------------------------------------
-// Список чисел для «Кол-во предупреждений» (1–3) и «Акт» (1–2)
+// Список чисел для «Кол-во предупреждений» (1–5) и «Акт» (1–2)
 function numberSelect(customId, label, values) {
   const select = new StringSelectMenuBuilder()
     .setCustomId(customId)
@@ -589,7 +589,7 @@ async function pickRule(interaction) {
           .setMinValues(1)
           .setMaxValues(1)
       ),
-    numberSelect('pred_count', label('countLabel'), ['1', '2', '3']),
+    numberSelect('pred_count', label('countLabel'), ['1', '2', '3', '4', '5']),
     numberSelect('pred_act', label('actLabel'), ['1', '2']),
     // Мут обязателен: без него предупреждение не выдаётся
     new LabelBuilder()
@@ -655,6 +655,7 @@ function confirmView(data, kind, memberId, messageId) {
   );
   const okId = kind === 'unmute' ? 'predunmuteok' : 'predungulagok';
 
+  // Как в заявке на ютубера: сначала рамка с текстом, кнопка «Подтвердить» — под ней.
   return {
     flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
     components: [
@@ -664,15 +665,13 @@ function confirmView(data, kind, memberId, messageId) {
           new TextDisplayBuilder().setContent(
             emojis.resolve(`${cfg.title}\n\n${text}`).slice(0, 2000)
           )
-        )
-        .addActionRowComponents(
-          new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-              .setCustomId(`${okId}:${memberId};${messageId}`)
-              .setLabel(buttonLabel(cfg.okLabel, FALLBACK.confirm.okLabel))
-              .setStyle(ButtonStyle.Secondary)
-          )
         ),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId(`${okId}:${memberId};${messageId}`)
+          .setLabel(buttonLabel(cfg.okLabel, FALLBACK.confirm.okLabel))
+          .setStyle(ButtonStyle.Secondary)
+      ),
     ],
   };
 }
@@ -801,7 +800,7 @@ async function submitPred(interaction) {
     return;
   }
 
-  if (!['1', '2', '3'].includes(countRaw) || !['1', '2'].includes(act)) {
+  if (!['1', '2', '3', '4', '5'].includes(countRaw) || !['1', '2'].includes(act)) {
     await interaction.reply(errorView(data, errorText(data, 'badCountAct')));
     return;
   }
