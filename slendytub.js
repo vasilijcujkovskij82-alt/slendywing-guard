@@ -295,11 +295,14 @@ function applyConfig(data = read()) {
     custom.publication && typeof custom.publication === 'object'
       ? custom.publication
       : {};
-  return {
+  const cfg = {
     ...FALLBACK.apply,
     ...custom,
     publication: { ...FALLBACK.apply.publication, ...publication },
   };
+  // Пустой ID канала — всё равно канал заявок по умолчанию (1585879548933968093).
+  if (!String(cfg.channelId ?? '').trim()) cfg.channelId = FALLBACK.apply.channelId;
+  return cfg;
 }
 
 // ---------------------------------------------------------------------------
