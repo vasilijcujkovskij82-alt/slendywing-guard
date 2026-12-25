@@ -14,6 +14,7 @@ const review = require('./review');   // проверка достижений (
 const pred = require('./pred');       // выдача предупреждений (/пред)
 const search = require('./search');   // поиск тимейтов (/поиск)
 const otzivy = require('./otzivy');   // отзывы (/отзывы)
+const slendytub = require('./slendytub'); // ютуберы по Slendytubbies (/slendytub)
 
 // ---------------------------------------------------------------------------
 // Настройки сервера SlendyWing
@@ -192,6 +193,11 @@ const COMMANDS = [
   {
     name: 'отзывы',
     description: 'Отправить меню отзывов в этот канал',
+    defaultMemberPermissions: '0',
+  },
+  {
+    name: 'slendytub',
+    description: 'Отправить меню ютуберов по Slendytubbies в этот канал',
     defaultMemberPermissions: '0',
   },
   {
@@ -706,6 +712,16 @@ client.on('interactionCreate', async (interaction) => {
       return;
     }
 
+    // slendytub:* — кнопки карточки «ЮТУБЕРЫ ПО SLENDYTUBBIES»
+    if (id.startsWith('slendytub:')) {
+      try {
+        await slendytub.handleButton(interaction, id.slice(10));
+      } catch (err) {
+        console.log(`  [!] Ошибка меню SlendyTub: ${err.message}`);
+      }
+      return;
+    }
+
     return;
   }
 
@@ -893,6 +909,12 @@ client.on('interactionCreate', async (interaction) => {
     if (interaction.commandName === 'отзывы') {
       // Карточка отзывов — обычным сообщением, чтобы кнопкой могли пользоваться все
       await sendCardSilently(interaction, otzivy.mainView(interaction));
+      return;
+    }
+
+    if (interaction.commandName === 'slendytub') {
+      // Карточка ютуберов по Slendytubbies — обычным сообщением, чтобы кнопками могли пользоваться все
+      await sendCardSilently(interaction, slendytub.mainView(interaction));
       return;
     }
 
