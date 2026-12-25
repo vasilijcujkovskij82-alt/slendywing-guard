@@ -470,6 +470,12 @@ client.on('guildCreate', () => {
   emojis.refresh(client, { force: true }).catch(() => {});
 });
 
+// Пользователь сменил аватарку/имя — сбрасываем закэшированную ссылку,
+// чтобы прокси-аватарка сразу отдала новую картинку.
+client.on('userUpdate', (oldUser, newUser) => {
+  avatars.invalidateUserAvatar(newUser?.id || oldUser?.id);
+});
+
 // Кто-то пришёл или ушёл — счётчик участников больше не актуален.
 // (Срабатывает, если у бота включено право «Участники сервера»;
 // без него число всё равно обновится при следующем показе раздела.)
@@ -1034,6 +1040,15 @@ if (PORT) {
           url.pathname === '/avatar'
         ) {
           await avatars.serveAvatar(req, res, client, resolveGuild());
+          return;
+        }
+
+        // Стабильные аватарки участников для карточек: /user-avatar/<id>/<версия>.<ext>
+        const userAvatarMatch = url.pathname.match(
+          /^\/user-avatar\/(\d{1,25})(?:\/[^/]*)?$/
+        );
+        if (userAvatarMatch) {
+          await avatars.serveUserAvatar(req, res, client, userAvatarMatch[1]);
           return;
         }
 

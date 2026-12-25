@@ -247,9 +247,9 @@ function deleteButton(data, authorId) {
     .setStyle(ButtonStyle.Danger);
 }
 
-function publicationView(interaction, values) {
+function publicationView(interaction, values = {}) {
   const data = read();
-  const user = interaction.user;
+  const user = values.user || interaction.user;
   const roleId = String(data.roleId || '').trim();
   const activity = String(values.activity || '')
     .replace(/\s*\n+\s*/g, ' ')
@@ -352,7 +352,14 @@ async function submitPost(interaction) {
   }
 
   try {
-    const payload = publicationView(interaction, { activity, voice, people });
+    // Свежие данные автора, чтобы не поймать устаревший хеш аватарки из кэша.
+    const freshUser = await avatars.freshUser(interaction.client, interaction.user);
+    const payload = publicationView(interaction, {
+      activity,
+      voice,
+      people,
+      user: freshUser,
+    });
 
     if (sourceMessage?.reply) {
       await sourceMessage.reply(payload);

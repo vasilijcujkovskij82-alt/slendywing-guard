@@ -270,14 +270,15 @@ async function openModal(interaction) {
 // ---------------------------------------------------------------------------
 // Публикация
 // ---------------------------------------------------------------------------
-function publicationView(interaction, { link, description, uploaded = [] }) {
+function publicationView(interaction, { link, description, uploaded = [], user: userOverride } = {}) {
   const data = read();
   const member = interaction.member;
-  const user = interaction.user;
+  const user = userOverride || interaction.user;
 
   const username = user?.username || 'участник';
   const displayName = member?.displayName || username;
-  const avatar = member?.displayAvatarURL?.({ size: 128 }) || user?.displayAvatarURL?.({ size: 128 });
+  // Стабильная прокси-ссылка: не ломается при смене аватарки в Discord.
+  const avatar = avatars.userAvatarUrl(user);
 
   // Ссылка и автор — обычным текстом над карточкой, как в JuniperBot
   const text = fillTemplate(data.publication?.text || FALLBACK.publication.text, {
@@ -292,7 +293,7 @@ function publicationView(interaction, { link, description, uploaded = [] }) {
   const embed = new EmbedBuilder()
     .setColor(parseColor(data.color))
     // Автор карточки — тот, кто отправил рекламу
-    .setAuthor({ name: username, iconURL: avatar })
+    .setAuthor({ name: username, iconURL: avatar || undefined })
     .setDescription(emojis.resolve(description || '').slice(0, 4096));
 
   // Фото с устройства показываем в карточке, видео — вложением под ней
@@ -420,12 +421,19 @@ async function submitAd(interaction) {
     const uploaded = await downloadUploadedFiles(interaction);
     if (usedReply) await interaction.deleteReply().catch(() => {});
 
-    const payload = publicationView(interaction, { link, description, uploaded });
+    // Свежие данные автора, чтобы в ссылке была актуальная версия аватарки.
+    const freshUser = await avatars.freshUser(interaction.client, interaction.user);
+    const payload = publicationView(interaction, {
+      link,
+      description,
+      uploaded,
+      user: freshUser,
+    });
     const sent = await sendPublication(interaction, sourceMessage, payload);
 
     if (sent) {
       await addBaseReactions(sent);
-      const username = interaction.user?.username || 'участник';
+      const username = freshUser?.username || interaction.user?.username || 'участник';
       const displayName = interaction.member?.displayName || username;
       await startDiscussionThread(sent, { link, username, displayName, member: username });
     }
