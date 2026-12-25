@@ -785,6 +785,16 @@ client.on('interactionCreate', async (interaction) => {
       return;
     }
 
+    // otziv:answer — открыть окно ответа администрации на отзыв
+    if (id === 'otziv:answer') {
+      try {
+        await otzivy.openAnswerModal(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка окна ответа на отзыв: ${err.message}`);
+      }
+      return;
+    }
+
     // otziv:delete:<id автора> — удалить отзыв (автор или модератор)
     if (id.startsWith('otziv:delete:')) {
       try {
@@ -1003,6 +1013,16 @@ client.on('interactionCreate', async (interaction) => {
         await otzivy.submitPost(interaction);
       } catch (err) {
         console.log(`  [!] Ошибка публикации отзыва: ${err.message}`);
+      }
+      return;
+    }
+
+    // Окно ответа администрации: otziv:answer_modal:<id сообщения с отзывом>
+    if (interaction.customId.startsWith('otziv:answer_modal:')) {
+      try {
+        await otzivy.submitAnswer(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка сохранения ответа на отзыв: ${err.message}`);
       }
       return;
     }

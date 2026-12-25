@@ -7,6 +7,7 @@
 //   «➕»    -> окно оформления отзыва (оценка, плюсы, минусы, отзыв);
 //   отправка -> публикация с блоками кода, ответом администрации,
 //               миниатюрой-бейджем оценки (1–5) и баннером otzivi.png;
+//   «💬»   -> ответ администрации на отзыв (окно с текстом ответа);
 //   «🗑️»  -> удаление отзыва автором или модератором.
 
 const fs = require('node:fs');
@@ -56,6 +57,7 @@ const FALLBACK = {
     image: BANNER_FILE,
   },
   button: { label: '➕' },
+  answerButton: { emoji: '💬' },
   deleteButton: { emoji: '🗑️' },
   startNumber: DEFAULT_START_NUMBER,
   modal: {
@@ -98,6 +100,11 @@ const FALLBACK = {
   invalidRatingText: '## ༻ ❌ │ Оценка должна быть числом от 1 до 5.',
   emptyText: '## ༻ ❌ │ Заполни поля «Плюсы», «Минусы» и «Отзыв».',
   deniedText: '## ༻ ❌ │ Удалить отзыв может только автор или модератор.',
+  answerDeniedText: '## ༻ ❌ │ Отвечать на отзывы может только администрация.',
+  answerEmptyText: '## ༻ ❌ │ Напиши текст ответа администрации.',
+  answerNotFoundText: '## ༻ ❌ │ В этом отзыве не найден пункт «Ответ администрации».',
+  answerTooLongText: '## ༻ ❌ │ Ответ не помещается в отзыв (лимит 4096 символов).',
+  answerDeletedText: '## ༻ ❌ │ Отзыв уже удалён.',
 };
 
 let cached = null;
@@ -409,6 +416,13 @@ async function openModal(interaction) {
 // ---------------------------------------------------------------------------
 // Публикация отзыва
 // ---------------------------------------------------------------------------
+function answerButton(data) {
+  return new ButtonBuilder()
+    .setCustomId('otziv:answer')
+    .setEmoji(String(data.answerButton?.emoji || FALLBACK.answerButton.emoji).slice(0, 80))
+    .setStyle(ButtonStyle.Secondary);
+}
+
 function deleteButton(data, authorId) {
   return new ButtonBuilder()
     .setCustomId(`otziv:delete:${authorId}`)
@@ -472,6 +486,7 @@ function publicationView(interaction, values = {}) {
     components: [
       new ActionRowBuilder().addComponents(
         createButton(data.button?.label),
+        answerButton(data),
         deleteButton(data, user.id)
       ),
     ],
@@ -542,6 +557,161 @@ async function submitPost(interaction) {
 }
 
 // ---------------------------------------------------------------------------
+// Ответ администрации на отзыв
+// ---------------------------------------------------------------------------
+// Ищем последний пункт «Ответ администрации:» и блок кода сразу под ним.
+function adminAnswerBounds(description) {
+  const text = String(description || '');
+  const matches = [...text.matchAll(/Ответ\s+администрации\s*:/gi)];
+  if (!matches.length) return null;
+
+  const marker = matches[matches.length - 1];
+  const open = text.indexOf('```', marker.index + marker[0].length);
+  if (open === -1) return null;
+
+  const contentStart = text.indexOf('\n', open);
+  if (contentStart === -1) return null;
+
+  const close = text.indexOf('```', contentStart);
+  if (close === -1) return null;
+
+  return { contentStart: contentStart + 1, contentEnd: close };
+}
+
+function adminAnswerFromDescription(description) {
+  const bounds = adminAnswerBounds(description);
+  if (!bounds) return '';
+  return String(description).slice(bounds.contentStart, bounds.contentEnd).replace(/\n$/, '');
+}
+
+function replaceAdminAnswer(description, answer) {
+  const bounds = adminAnswerBounds(description);
+  if (!bounds) return null;
+  return (
+    String(description).slice(0, bounds.contentStart) +
+    answer +
+    '\n' +
+    String(description).slice(bounds.contentEnd)
+  );
+}
+
+function answerDeniedView(data, key) {
+  return {
+    content: emojis
+      .resolve(String(data?.[key] || FALLBACK[key]))
+      .slice(0, 2000),
+    flags: MessageFlags.Ephemeral,
+  };
+}
+
+async function openAnswerModal(interaction) {
+  const data = read();
+  if (!canModerate(interaction)) {
+    await interaction.reply(answerDeniedView(data, 'answerDeniedText'));
+    return;
+  }
+
+  const description = interaction.message?.embeds?.[0]?.description || '';
+  if (!adminAnswerBounds(description)) {
+    await interaction.reply(answerDeniedView(data, 'answerNotFoundText'));
+    return;
+  }
+
+  const current = adminAnswerFromDescription(description);
+  const defaultAnswer = String(
+    data.publication?.adminAnswer ?? FALLBACK.publication.adminAnswer
+  ).trim();
+  const prefill = current && current !== defaultAnswer ? current : '';
+
+  const input = new TextInputBuilder()
+    .setCustomId('otziv_answer')
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(1000)
+    .setPlaceholder('Напишите ответ на отзыв');
+  if (prefill) input.setValue(prefill.slice(0, 1000));
+
+  const modal = new ModalBuilder()
+    .setCustomId(`otziv:answer_modal:${interaction.message.id}`)
+    .setTitle('Ответ администрации')
+    .addComponents(
+      new LabelBuilder()
+        .setLabel('Ответ администрации')
+        .setTextInputComponent(input)
+    );
+
+  await interaction.showModal(modal);
+}
+
+async function submitAnswer(interaction) {
+  const data = read();
+  if (!canModerate(interaction)) {
+    await interaction.reply(answerDeniedView(data, 'answerDeniedText'));
+    return;
+  }
+
+  const answer = codeSafe(interaction.fields.getTextInputValue('otziv_answer'));
+  if (!answer) {
+    await interaction.reply(answerDeniedView(data, 'answerEmptyText'));
+    return;
+  }
+
+  const targetId = interaction.customId.split(':')[2];
+  let message = null;
+  try {
+    message = targetId
+      ? await interaction.channel.messages.fetch(targetId)
+      : interaction.message;
+  } catch {
+    message = null;
+  }
+  if (!message) {
+    await interaction.reply(answerDeniedView(data, 'answerDeletedText'));
+    return;
+  }
+
+  const embed = message.embeds?.[0];
+  const description = embed?.description || embed?.data?.description || '';
+  const updated = replaceAdminAnswer(description, answer);
+  if (!updated) {
+    await interaction.reply(answerDeniedView(data, 'answerNotFoundText'));
+    return;
+  }
+  if ([...updated].length > 4096) {
+    await interaction.reply(answerDeniedView(data, 'answerTooLongText'));
+    return;
+  }
+
+  let usedReply = false;
+  try {
+    await interaction.deferUpdate();
+  } catch {
+    usedReply = true;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  }
+
+  try {
+    const json = typeof embed.toJSON === 'function' ? embed.toJSON() : { ...(embed.data || embed) };
+    json.description = updated;
+    await message.edit({ embeds: [json] });
+    if (usedReply) await interaction.deleteReply().catch(() => {});
+  } catch (err) {
+    if (usedReply) {
+      await interaction
+        .editReply({ content: `Не удалось сохранить ответ: ${err.message}` })
+        .catch(() => {});
+    } else {
+      await interaction
+        .followUp({
+          content: `Не удалось сохранить ответ: ${err.message}`,
+          flags: MessageFlags.Ephemeral,
+        })
+        .catch(() => {});
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Удаление отзыва
 // ---------------------------------------------------------------------------
 function canModerate(interaction) {
@@ -600,6 +770,10 @@ module.exports = {
   openModal,
   publicationView,
   submitPost,
+  adminAnswerFromDescription,
+  replaceAdminAnswer,
+  openAnswerModal,
+  submitAnswer,
   deletePost,
   canModerate,
 };
