@@ -20,6 +20,8 @@ const {
   LabelBuilder,
   TextInputBuilder,
   TextInputStyle,
+  FileUploadBuilder,
+  AttachmentBuilder,
   MessageFlags,
 } = require('discord.js');
 
@@ -60,7 +62,6 @@ const FALLBACK = {
     channelLabel: 'Ссылка на ваш канал',
     channelPlaceholder: 'https://www.youtube.com/@...',
     avatarLabel: 'Аватарка вашего канала',
-    avatarPlaceholder: 'Ссылка на картинку аватарки',
     socialLabel: 'Ссылка на ваши социальные сети',
     socialPlaceholder: 'https://...',
     confirmText: [
@@ -76,7 +77,7 @@ const FALLBACK = {
     ].join('\n'),
     confirmButton: '༻✅│Я УВЕРЕН',
     incompleteText: 'Заполни все поля анкеты.',
-    channelId: '',
+    channelId: '1585879548933968093',
     publication: {
       text: [
         '### **༻Заявка от участника {member}༺**',
@@ -366,13 +367,14 @@ function applyModal(data, cardId = '') {
         placeholder: cfg.channelPlaceholder,
       })
     ),
-    textLabel(
-      cfg.avatarLabel,
-      textInput('st_avatar', {
-        maxLength: 500,
-        placeholder: cfg.avatarPlaceholder,
-      })
-    ),
+    new LabelBuilder()
+      .setLabel(clip(cfg.avatarLabel, 45) || '—')
+      .setFileUploadComponent(
+        new FileUploadBuilder()
+          .setCustomId('st_avatar')
+          .setRequired(true)
+          .setMaxValues(1)
+      ),
     textLabel(
       cfg.socialLabel,
       textInput('st_socials', {
@@ -386,6 +388,43 @@ function applyModal(data, cardId = '') {
     .setCustomId(id ? `slendytub:applyModal:${id}` : 'slendytub:applyModal')
     .setTitle(clip(cfg.title, 45) || FALLBACK.apply.title)
     .addComponents(...labels);
+}
+
+// Имя файла для вложения: без путей и лишних символов, длина до ~60 знаков.
+function safeFileName(name, index) {
+  const original = String(name || `file-${index}`).trim();
+  const extMatch = original.match(/(\.[A-Za-z0-9]{1,8})$/);
+  const ext = extMatch ? extMatch[1] : '';
+  const base =
+    original
+      .slice(0, original.length - ext.length)
+      .replace(/[^\w.-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || `file-${index}`;
+
+  return `${base.slice(-60)}${ext}`;
+}
+
+// Прикреплённый к окну файл «Аватарка вашего канала» (как «Фото или видео» в рекламе).
+function uploadedAvatar(interaction) {
+  try {
+    const uploaded = interaction.fields.getUploadedFiles('st_avatar');
+    if (!uploaded || uploaded.size === 0) return null;
+    if (typeof uploaded.first === 'function') return uploaded.first() || null;
+    return [...uploaded.values()][0] || null;
+  } catch {
+    return null;
+  }
+}
+
+async function downloadAttachment(attachment) {
+  const response = await fetch(attachment.url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const buffer = Buffer.from(await response.arrayBuffer());
+  return {
+    attachment: buffer,
+    name: safeFileName(attachment.name, 1),
+    type: String(attachment.contentType || ''),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -403,13 +442,14 @@ function applicationView(interaction, values = {}) {
     100
   );
 
+  const avatarFile = values.avatarFile || null;
   const placeholders = {
     author: displayName || 'участник',
     member: user?.id ? `<@${user.id}>` : displayName,
     username,
     displayName: displayName || 'участник',
     channel: codeSafe(values.channel),
-    avatar: codeSafe(values.avatar),
+    avatar: codeSafe(avatarFile?.name || ''),
     socials: codeSafe(values.socials),
   };
 
@@ -426,11 +466,16 @@ function applicationView(interaction, values = {}) {
     })
     .setDescription(description || FALLBACK.apply.publication.text);
 
-  // Если «аватарка канала» — ссылка на картинку, показываем её справа сверху.
-  const avatarUrl = String(values.avatar || '').trim();
-  if (/^https?:\/\/\S+$/i.test(avatarUrl)) embed.setThumbnail(avatarUrl);
+  // Загруженная аватарка канала прикрепляется к публикации и показывается справа сверху.
+  if (avatarFile?.name) embed.setThumbnail(`attachment://${avatarFile.name}`);
 
-  return { embeds: [embed], allowedMentions: { parse: [] } };
+  const payload = { embeds: [embed], allowedMentions: { parse: [] } };
+  if (avatarFile?.attachment && avatarFile?.name) {
+    payload.files = [
+      new AttachmentBuilder(avatarFile.attachment, { name: avatarFile.name }),
+    ];
+  }
+  return payload;
 }
 
 async function sendApplication(interaction, payload, cardId = '') {
@@ -481,10 +526,10 @@ async function submitApplication(interaction, cardId = '') {
   };
 
   const channel = readField('st_channel');
-  const avatar = readField('st_avatar');
   const socials = readField('st_socials');
+  const avatarAttachment = uploadedAvatar(interaction);
 
-  if (!channel || !avatar || !socials) {
+  if (!channel || !socials || !avatarAttachment) {
     await interaction.reply({
       content: emojis
         .resolve(String(cfg.incompleteText || FALLBACK.apply.incompleteText))
@@ -505,11 +550,12 @@ async function submitApplication(interaction, cardId = '') {
   }
 
   try {
+    const avatarFile = await downloadAttachment(avatarAttachment);
     const freshUser = await avatars.freshUser(interaction.client, interaction.user);
     const payload = applicationView(interaction, {
       channel,
-      avatar,
       socials,
+      avatarFile,
       user: freshUser,
     });
     await sendApplication(interaction, payload, cardId);
