@@ -4,7 +4,8 @@
 //
 // Настройки лежат в slendytub.json и перечитываются на лету:
 //   /slendytub -> карточка с автором, текстом и миниатюрой;
-//   «ОТКРЫТЬ СПИСОК ЮТУБЕРОВ» -> пока заглушка (список пуст);
+//   «ОТКРЫТЬ СПИСОК ЮТУБЕРОВ» -> карточка со списком (меню выбора ютубера);
+//   выбор ютубера             -> его карточка с аватаркой, цветом рамки и текстом;
 //   «ПОДАТЬ ЗАЯВКУ»           -> пока заглушка (приём заявок закрыт).
 
 const fs = require('node:fs');
@@ -14,6 +15,7 @@ const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  StringSelectMenuBuilder,
   MessageFlags,
 } = require('discord.js');
 
@@ -44,6 +46,11 @@ const FALLBACK = {
   },
   emptyListText: 'Список ютуберов пока пуст.',
   emptyApplyText: 'Приём заявок пока не открыт.',
+  list: {
+    text: '# ༻СПИСОК ЮТУБЕРОВ༺\n\n### 𝄢❔│ Выбери ютубера в меню ниже, чтобы открыть его карточку.',
+    placeholder: '𝄢 │ Выбери ютубера',
+    pages: {},
+  },
 };
 
 let cached = null;
@@ -93,7 +100,8 @@ function parseColor(value, fallback = DEFAULT_COLOR) {
   return fallback;
 }
 
-function resolveImage(value, fallbackFile = BANNER_FILE) {
+// URL или имя файла из assets/.
+function resolveImage(value, fallbackFile = '') {
   const image = String(value || '').trim() || fallbackFile;
   if (!image) return '';
   if (/^https?:\/\//i.test(image)) return image;
@@ -107,6 +115,19 @@ function createButton(customId, label) {
     .setStyle(ButtonStyle.Secondary);
 }
 
+function author(data, interaction) {
+  return {
+    name: String(data.author || FALLBACK.author).slice(0, 256),
+    iconURL: avatars.authorIcon(interaction),
+  };
+}
+
+function listPages(data) {
+  const pages = data.list?.pages;
+  if (!pages || typeof pages !== 'object' || Array.isArray(pages)) return [];
+  return Object.entries(pages).filter(([, page]) => page && typeof page === 'object');
+}
+
 // ---------------------------------------------------------------------------
 // Главная карточка
 // ---------------------------------------------------------------------------
@@ -115,10 +136,7 @@ function mainView(interaction) {
 
   const embed = new EmbedBuilder()
     .setColor(parseColor(data.color))
-    .setAuthor({
-      name: String(data.author || FALLBACK.author).slice(0, 256),
-      iconURL: avatars.authorIcon(interaction),
-    })
+    .setAuthor(author(data, interaction))
     .setDescription(
       emojis.resolve(String(data.main?.text || FALLBACK.main.text)).slice(0, 4096)
     );
@@ -141,22 +159,112 @@ function mainView(interaction) {
 }
 
 // ---------------------------------------------------------------------------
-// Кнопки (пока заглушки)
+// Карточка со списком ютуберов (меню выбора)
+// ---------------------------------------------------------------------------
+function listView(interaction) {
+  const data = read();
+  const list = data.list || FALLBACK.list;
+
+  const embed = new EmbedBuilder()
+    .setColor(parseColor(data.color))
+    .setAuthor(author(data, interaction))
+    .setDescription(
+      emojis.resolve(String(list.text || FALLBACK.list.text)).slice(0, 4096)
+    );
+
+  const thumbnail = avatars.thumbnail(interaction);
+  if (thumbnail) embed.setThumbnail(thumbnail);
+
+  const pages = listPages(data);
+  const components = [];
+
+  if (pages.length) {
+    const select = new StringSelectMenuBuilder()
+      .setCustomId('slendytub:pick')
+      .setPlaceholder(String(list.placeholder || FALLBACK.list.placeholder).slice(0, 150))
+      .addOptions(
+        pages.slice(0, 25).map(([key, page]) => ({
+          label: String(page.option || key).slice(0, 100),
+          value: key,
+        }))
+      );
+
+    components.push(new ActionRowBuilder().addComponents(select));
+  }
+
+  return { embeds: [embed], components, allowedMentions: { parse: [] } };
+}
+
+// ---------------------------------------------------------------------------
+// Карточка выбранного ютубера (без автора, как страницы достижений)
+// ---------------------------------------------------------------------------
+function pageView(interaction, key) {
+  const data = read();
+  const page = data.list?.pages?.[key];
+  if (!page || typeof page !== 'object') return listView(interaction);
+
+  const embed = new EmbedBuilder()
+    .setColor(parseColor(page.color || data.color))
+    .setDescription(emojis.resolve(String(page.text || ' ')).slice(0, 4096));
+
+  const avatar = resolveImage(page.thumbnail, '');
+  if (avatar) embed.setThumbnail(avatar);
+
+  return { embeds: [embed], allowedMentions: { parse: [] } };
+}
+
+// ---------------------------------------------------------------------------
+// Кнопки главной карточки
 // ---------------------------------------------------------------------------
 async function handleButton(interaction, action) {
   const data = read();
-  let content;
 
   if (action === 'list') {
-    content = String(data.emptyListText || FALLBACK.emptyListText);
-  } else if (action === 'apply') {
-    content = String(data.emptyApplyText || FALLBACK.emptyApplyText);
-  } else {
-    content = 'Неизвестное действие.';
+    if (listPages(data).length) {
+      await interaction.reply({
+        ...listView(interaction),
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    await interaction.reply({
+      content: emojis
+        .resolve(String(data.emptyListText || FALLBACK.emptyListText))
+        .slice(0, 2000),
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  if (action === 'apply') {
+    await interaction.reply({
+      content: emojis
+        .resolve(String(data.emptyApplyText || FALLBACK.emptyApplyText))
+        .slice(0, 2000),
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
   }
 
   await interaction.reply({
-    content: emojis.resolve(content).slice(0, 2000),
+    content: 'Неизвестное действие.',
+    flags: MessageFlags.Ephemeral,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Выбор ютубера в меню: ответ виден только тому, кто выбрал
+// ---------------------------------------------------------------------------
+async function handleComponent(interaction) {
+  if (!interaction.isStringSelectMenu()) return;
+  if (interaction.customId !== 'slendytub:pick') return;
+
+  const picked = interaction.values?.[0];
+  if (!picked) return;
+
+  await interaction.reply({
+    ...pageView(interaction, picked),
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -165,5 +273,8 @@ module.exports = {
   SLENDYTUB_PATH,
   read,
   mainView,
+  listView,
+  pageView,
   handleButton,
+  handleComponent,
 };

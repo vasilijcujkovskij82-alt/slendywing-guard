@@ -793,6 +793,16 @@ client.on('interactionCreate', async (interaction) => {
       }
       return;
     }
+
+    // slendytub:pick — выбрали ютубера в списке SlendyTub
+    if (interaction.customId === 'slendytub:pick') {
+      try {
+        await slendytub.handleComponent(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка выбора ютубера: ${err.message}`);
+      }
+      return;
+    }
   }
 
   // Окно создания рекламы

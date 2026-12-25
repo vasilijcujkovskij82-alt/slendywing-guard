@@ -23,6 +23,7 @@ const SEARCH_PATH = path.join(ROOT, 'search.json');
 const OTZIVY_PATH = path.join(ROOT, 'otzivy.json');
 const GAMES_PATH = path.join(ROOT, 'games.json');
 const ACHIEVEMENTS_PATH = path.join(ROOT, 'achievements.json');
+const SLENDYTUB_PATH = path.join(ROOT, 'slendytub.json');
 const REVIEW_PATH = path.join(ROOT, 'review.json');
 const PRED_PATH = path.join(ROOT, 'pred.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -776,6 +777,159 @@ const server = http.createServer((req, res) => {
       }
 
       const result = commitAndPush(['achievements.json'], 'Update achievements via editor');
+      return send(res, result.ok ? 200 : 500, JSON.stringify(result));
+    });
+
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/slendytub') {
+    try {
+      return send(res, 200, fs.readFileSync(SLENDYTUB_PATH, 'utf8'));
+    } catch (err) {
+      return send(res, 500, JSON.stringify({ ok: false, error: err.message }));
+    }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/slendytub') {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > 2_000_000) req.destroy();
+    });
+
+    req.on('end', () => {
+      let data;
+      try {
+        data = JSON.parse(body);
+      } catch {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Некорректный JSON' }));
+      }
+
+      if (!data || typeof data !== 'object' || !data.main || typeof data.main !== 'object') {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля main' }));
+      }
+
+      if (!data.buttons || typeof data.buttons !== 'object') {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля buttons' }));
+      }
+
+      if (!data.list || typeof data.list !== 'object') {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля list' }));
+      }
+
+      if (!data.list.pages || typeof data.list.pages !== 'object' || Array.isArray(data.list.pages)) {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля list.pages' }));
+      }
+
+      if ((data.author || '').length > 256) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'Имя автора больше 256 символов — Discord не примет.' })
+        );
+      }
+
+      if ((data.main.text || '').length > 4096) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'Текст главной карточки больше 4096 символов — Discord не примет.' })
+        );
+      }
+
+      if ((data.list.text || '').length > 4096) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'Текст карточки со списком больше 4096 символов — Discord не примет.' })
+        );
+      }
+
+      if ((data.list.placeholder || '').length > 150) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'Подсказка в меню выбора больше 150 символов — Discord не примет.' })
+        );
+      }
+
+      for (const [key, label] of [
+        ['list', 'Открыть список ютуберов'],
+        ['apply', 'Подать заявку'],
+      ]) {
+        if ((data.buttons[key] || '').length > 80) {
+          return send(
+            res,
+            400,
+            JSON.stringify({ ok: false, error: `Подпись кнопки «${label}» больше 80 символов — Discord не примет.` })
+          );
+        }
+      }
+
+      for (const [key, label] of [
+        ['emptyListText', 'заглушка списка'],
+        ['emptyApplyText', 'заглушка заявки'],
+      ]) {
+        if ((data[key] || '').length > 2000) {
+          return send(
+            res,
+            400,
+            JSON.stringify({ ok: false, error: `Текст «${label}» больше 2000 символов — Discord не примет.` })
+          );
+        }
+      }
+
+      const pages = Object.entries(data.list.pages);
+      if (pages.length > 25) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'В списке ютуберов не больше 25 страниц — Discord не покажет остальные.' })
+        );
+      }
+
+      for (const [key, page] of pages) {
+        if (!/^[a-zA-Z0-9_-]{1,100}$/.test(key)) {
+          return send(
+            res,
+            400,
+            JSON.stringify({ ok: false, error: `Ключ ютубера «${key}»: только латиница, цифры, _ и - (до 100 символов).` })
+          );
+        }
+
+        if (!page || typeof page !== 'object' || Array.isArray(page)) {
+          return send(
+            res,
+            400,
+            JSON.stringify({ ok: false, error: `Ютубер ${key} должен быть объектом` })
+          );
+        }
+
+        if ((page.option || '').length > 100) {
+          return send(
+            res,
+            400,
+            JSON.stringify({ ok: false, error: `Название ютубера «${key}» в меню больше 100 символов — Discord не примет.` })
+          );
+        }
+
+        if ((page.text || '').length > 4096) {
+          return send(
+            res,
+            400,
+            JSON.stringify({ ok: false, error: `Текст карточки ютубера «${key}» больше 4096 символов — Discord не примет.` })
+          );
+        }
+      }
+
+      try {
+        fs.writeFileSync(SLENDYTUB_PATH, JSON.stringify(data, null, 2) + '\n', 'utf8');
+      } catch (err) {
+        return send(res, 500, JSON.stringify({ ok: false, error: err.message }));
+      }
+
+      const result = commitAndPush(['slendytub.json'], 'Update SlendyTub via editor');
       return send(res, result.ok ? 200 : 500, JSON.stringify(result));
     });
 

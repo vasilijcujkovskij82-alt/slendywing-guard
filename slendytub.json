@@ -10,5 +10,35 @@
     "apply": "༻📄│ПОДАТЬ ЗАЯВКУ"
   },
   "emptyListText": "Список ютуберов пока пуст.",
-  "emptyApplyText": "Приём заявок пока не открыт."
+  "emptyApplyText": "Приём заявок пока не открыт.",
+  "list": {
+    "text": "# ༻СПИСОК ЮТУБЕРОВ༺\n\n### 𝄢❔│ Выбери ютубера в меню ниже, чтобы открыть его карточку.",
+    "placeholder": "𝄢 │ Выбери ютубера",
+    "pages": {
+      "gorbusik": {
+        "option": "𝄢 │ g0rbusik",
+        "color": "255 226 108",
+        "text": "# [g0rbusik](<https://www.youtube.com/@gorbusik>)\n> ### - 𝄢│https://t.me/gorbusik",
+        "thumbnail": "slendytub-gorbusik.png"
+      },
+      "gerit": {
+        "option": "𝄢 │ Gerit",
+        "color": "0 0 0",
+        "text": "# [Gerit](<https://www.youtube.com/@gerit742>)",
+        "thumbnail": "slendytub-gerit.png"
+      },
+      "leo": {
+        "option": "𝄢 │ LeoTheLeus",
+        "color": "57 64 139",
+        "text": "# [LeoTheLeus](<https://www.youtube.com/@LEO-TL404>)\n> ### - 𝄢│https://t.me/LeoTheLeus",
+        "thumbnail": "slendytub-leo.jpg"
+      },
+      "katrin": {
+        "option": "𝄢 │ KᴀᴛRin",
+        "color": "238 255 107",
+        "text": "# [KᴀᴛRin](<https://www.youtube.com/@KatRintubb>)\n> ### - 𝄢│https://t.me/KatRinTubbloch",
+        "thumbnail": "slendytub-katrin.jpg"
+      }
+    }
+  }
 }

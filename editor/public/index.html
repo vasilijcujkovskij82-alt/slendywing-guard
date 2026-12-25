@@ -74,6 +74,7 @@
     <button class="tab" data-tab="otzivy" type="button">Отзывы</button>
     <button class="tab" data-tab="games" type="button">Игры</button>
     <button class="tab" data-tab="ach" type="button">Достижения</button>
+    <button class="tab" data-tab="slendytub" type="button">SlendyTub</button>
     <button class="tab" data-tab="review" type="button">Проверка достижений</button>
     <button class="tab" data-tab="pred" type="button">Предупреждения</button>
     <button class="tab" data-tab="avatar" type="button">Аватарка</button>
@@ -987,6 +988,86 @@
     </div>
   </div>
 
+  <div id="slendytubPanel" hidden>
+    <div class="card">
+      <h2>SlendyTub · главная карточка</h2>
+      <div class="grid">
+        <div class="row">
+          <label>Автор карточки</label>
+          <input type="text" id="stAuthor" placeholder="༻𝐒𝐋𝐄𝐍𝐃𝐘𝐖𝐈𝐍𝐆༺">
+        </div>
+        <div class="row">
+          <label>Цвет рамки (hex или RGB)</label>
+          <input type="text" id="stColor" placeholder="#262B64 или 38 43 100">
+        </div>
+      </div>
+      <div class="row">
+        <label>Большая картинка внизу (URL или имя файла из assets)</label>
+        <input type="text" id="stImage" placeholder="slendytub.png">
+      </div>
+      <div class="row">
+        <label>Текст главной карточки (markdown Discord)</label>
+        <textarea id="stMainText" data-field="st-main-text" style="min-height:220px"></textarea>
+        <div class="counter" id="stMainCounter">0 / 4096</div>
+      </div>
+      <div class="hint">
+        Иконка автора — статичная, миниатюра справа сверху — аватарка SW.
+        Большая картинка показывается внизу карточки.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Кнопки</h2>
+      <div class="grid">
+        <div class="row">
+          <label>Кнопка «Открыть список ютуберов»</label>
+          <input type="text" id="stBtnList" placeholder="༻🎥│ОТКРЫТЬ СПИСОК ЮТУБЕРОВ">
+        </div>
+        <div class="row">
+          <label>Кнопка «Подать заявку»</label>
+          <input type="text" id="stBtnApply" placeholder="༻📄│ПОДАТЬ ЗАЯВКУ">
+        </div>
+      </div>
+      <div class="grid">
+        <div class="row">
+          <label>Заглушка списка (если ютуберов нет)</label>
+          <input type="text" id="stEmptyList" placeholder="Список ютуберов пока пуст.">
+        </div>
+        <div class="row">
+          <label>Заглушка заявки</label>
+          <input type="text" id="stEmptyApply" placeholder="Приём заявок пока не открыт.">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Список ютуберов · меню</h2>
+      <div class="row">
+        <label>Текст карточки со списком (markdown Discord)</label>
+        <textarea id="stListText" data-field="st-list-text" style="min-height:110px"></textarea>
+        <div class="counter" id="stListCounter">0 / 4096</div>
+      </div>
+      <div class="row">
+        <label>Подсказка в меню выбора</label>
+        <input type="text" id="stListPlaceholder" placeholder="𝄢 │ Выбери ютубера">
+      </div>
+      <div class="hint">
+        Кнопка «Открыть список ютуберов» открывает карточку с меню выбора (видно только нажавшему).
+        Выбор ютубера показывает его карточку с аватаркой, цветом рамки и текстом.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Ютуберы</h2>
+      <div id="stPages"></div>
+      <button class="btn" id="addStPageBtn" type="button">+ Ютубер</button>
+      <div class="hint">
+        Аватарка — имя файла из assets или полная ссылка. Цвет рамки можно писать как
+        «255 226 108» или «#FFE26C». В списке может быть до 25 ютуберов.
+      </div>
+    </div>
+  </div>
+
   <div id="avatarPanel" hidden>
     <div class="card">
       <h2>Аватарка во всех командах</h2>
@@ -1031,6 +1112,7 @@ let searchState = null;
 let otzivyState = null;
 let gamesState = null;
 let achievementsState = null;
+let slendytubState = null;
 let reviewState = null;
 let predState = null;
 let activeTab = 'nav';
@@ -1060,6 +1142,7 @@ function switchTab(tab) {
   document.getElementById('otzivyPanel').hidden = tab !== 'otzivy';
   document.getElementById('gamesPanel').hidden = tab !== 'games';
   document.getElementById('achPanel').hidden = tab !== 'ach';
+  document.getElementById('slendytubPanel').hidden = tab !== 'slendytub';
   document.getElementById('reviewPanel').hidden = tab !== 'review';
   document.getElementById('predPanel').hidden = tab !== 'pred';
   document.getElementById('avatarPanel').hidden = tab !== 'avatar';
@@ -1108,6 +1191,13 @@ function switchTab(tab) {
     else if (changed) {
       fillAchievementsDom();
       setStatus('Достижения загружены', 'ok');
+    }
+  }
+  if (tab === 'slendytub') {
+    if (!slendytubState) loadSlendytub();
+    else if (changed) {
+      fillSlendytubDom();
+      setStatus('SlendyTub загружен', 'ok');
     }
   }
   if (tab === 'review') {
@@ -2808,6 +2898,311 @@ async function saveAchievements() {
 }
 
 // ---------------------------------------------------------------------------
+// SlendyTub (/slendytub)
+// ---------------------------------------------------------------------------
+let slendytubBindingsReady = false;
+
+function updateStCounter(elId, counterId) {
+  const el = document.getElementById(elId);
+  const counter = document.getElementById(counterId);
+  if (!el || !counter) return;
+  counter.textContent = `${el.value.length} / 4096`;
+  counter.style.color = el.value.length > 4096 ? '#f08a8a' : '';
+}
+
+function updateSlendytubCounters() {
+  updateStCounter('stMainText', 'stMainCounter');
+  updateStCounter('stListText', 'stListCounter');
+}
+
+function slendytubPages() {
+  if (!slendytubState) return {};
+  slendytubState.list = slendytubState.list || {};
+  slendytubState.list.pages = slendytubState.list.pages || {};
+  return slendytubState.list.pages;
+}
+
+function stSummaryText(page, key) {
+  return `${page.option || key} · цвет: ${page.color || '—'}`;
+}
+
+function fillSlendytubDom() {
+  if (!slendytubState) return;
+
+  const values = {
+    stAuthor: slendytubState.author || '',
+    stColor: slendytubState.color || '#262B64',
+    stImage: slendytubState.main?.image || '',
+    stMainText: slendytubState.main?.text || '',
+    stBtnList: slendytubState.buttons?.list || '',
+    stBtnApply: slendytubState.buttons?.apply || '',
+    stEmptyList: slendytubState.emptyListText || '',
+    stEmptyApply: slendytubState.emptyApplyText || '',
+    stListText: slendytubState.list?.text || '',
+    stListPlaceholder: slendytubState.list?.placeholder || '',
+  };
+
+  for (const [id, value] of Object.entries(values)) {
+    const el = document.getElementById(id);
+    if (el) el.value = value;
+  }
+
+  updateSlendytubCounters();
+  renderStPages();
+}
+
+async function loadSlendytub() {
+  setStatus('Загружаю SlendyTub...');
+  try {
+    const res = await fetch('/api/slendytub');
+    const data = await res.json();
+    if (data && data.ok === false) {
+      setStatus('SlendyTub: ' + (data.error || 'ошибка'), 'err');
+      return;
+    }
+    slendytubState = data;
+  } catch (err) {
+    setStatus('SlendyTub не загрузился: ' + err.message, 'err');
+    return;
+  }
+
+  slendytubState.main = slendytubState.main || {};
+  slendytubState.buttons = slendytubState.buttons || {};
+  slendytubState.list = slendytubState.list || {};
+  slendytubState.list.pages = slendytubState.list.pages || {};
+
+  fillSlendytubDom();
+  setStatus('SlendyTub загружен', 'ok');
+}
+
+function bindSlendytubFields() {
+  if (slendytubBindingsReady) return;
+  slendytubBindingsReady = true;
+
+  const fields = {
+    stAuthor: (value) => { slendytubState.author = value; },
+    stColor: (value) => { slendytubState.color = value.trim() || '#262B64'; },
+    stImage: (value) => {
+      slendytubState.main = slendytubState.main || {};
+      slendytubState.main.image = value.trim();
+    },
+    stMainText: (value) => {
+      slendytubState.main = slendytubState.main || {};
+      slendytubState.main.text = value;
+    },
+    stBtnList: (value) => {
+      slendytubState.buttons = slendytubState.buttons || {};
+      slendytubState.buttons.list = value;
+    },
+    stBtnApply: (value) => {
+      slendytubState.buttons = slendytubState.buttons || {};
+      slendytubState.buttons.apply = value;
+    },
+    stEmptyList: (value) => { slendytubState.emptyListText = value; },
+    stEmptyApply: (value) => { slendytubState.emptyApplyText = value; },
+    stListText: (value) => {
+      slendytubState.list = slendytubState.list || {};
+      slendytubState.list.text = value;
+    },
+    stListPlaceholder: (value) => {
+      slendytubState.list = slendytubState.list || {};
+      slendytubState.list.placeholder = value;
+    },
+  };
+
+  for (const [id, apply] of Object.entries(fields)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.addEventListener('input', () => {
+      if (!slendytubState) return;
+      apply(el.value);
+      if (id === 'stMainText' || id === 'stListText') updateSlendytubCounters();
+    });
+  }
+
+  document.getElementById('addStPageBtn').addEventListener('click', () => {
+    if (!slendytubState) return;
+    const pages = slendytubPages();
+    if (Object.keys(pages).length >= 25) {
+      setStatus('В списке не больше 25 ютуберов — Discord не покажет остальных.', 'err');
+      return;
+    }
+    const key = (prompt('Ключ нового ютубера (латиницей, например: gorbusik)') || '').trim().toLowerCase();
+    if (!key) return;
+    if (!/^[a-z0-9_-]{1,100}$/.test(key)) {
+      setStatus('Ключ: только латиница, цифры, _ и - (до 100 символов).', 'err');
+      return;
+    }
+    if (pages[key]) {
+      setStatus('Ютубер с таким ключом уже есть.', 'err');
+      return;
+    }
+    pages[key] = { option: `𝄢 │ ${key}`, color: '#262B64', text: '', thumbnail: '' };
+    renderStPages();
+  });
+}
+
+function renderStPages() {
+  const host = document.getElementById('stPages');
+  host.innerHTML = '';
+  if (!slendytubState) return;
+
+  const pages = slendytubPages();
+  const keys = Object.keys(pages);
+  if (!keys.length) return addEmptyHint(host, 'Ютуберов пока нет. Нажми «+ Ютубер».');
+
+  keys.forEach((key, index) => {
+    const page = pages[key];
+    const box = document.createElement('details');
+    box.className = 'mini';
+    if (index === 0) box.open = true;
+
+    const summary = document.createElement('summary');
+    summary.style.cursor = 'pointer';
+    summary.style.marginBottom = '8px';
+    summary.textContent = stSummaryText(page, key);
+    box.appendChild(summary);
+
+    const body = document.createElement('div');
+    body.innerHTML = `
+      <div class="section-head">
+        <span class="key">ключ: ${escapeHtml(key)}</span>
+        <div class="spacer"></div>
+        <button class="btn danger" type="button" data-st-del>Удалить</button>
+      </div>
+      <div class="grid">
+        <div class="row"><label>Название в меню выбора</label><input type="text" data-st-option value="${escapeAttr(page.option || '')}"></div>
+        <div class="row"><label>Цвет рамки</label><input type="text" data-st-color value="${escapeAttr(page.color || '')}" placeholder="255 226 108"></div>
+      </div>
+      <div class="row"><label>Аватарка (URL или имя файла из assets)</label><input type="text" data-st-thumb value="${escapeAttr(page.thumbnail || '')}" placeholder="slendytub-gorbusik.png"></div>
+      <div class="row">
+        <label>Текст карточки (markdown Discord)</label>
+        <textarea data-st-text data-field="st-${escapeAttr(key)}" style="min-height:140px">${escapeHtml(page.text || '')}</textarea>
+        <div class="counter" data-st-counter>${(page.text || '').length} / 4096</div>
+      </div>
+    `;
+
+    const optionEl = body.querySelector('[data-st-option]');
+    const colorEl = body.querySelector('[data-st-color]');
+    const thumbEl = body.querySelector('[data-st-thumb]');
+    const textEl = body.querySelector('[data-st-text]');
+    const counterEl = body.querySelector('[data-st-counter]');
+
+    optionEl.addEventListener('input', () => {
+      page.option = optionEl.value;
+      summary.textContent = stSummaryText(page, key);
+    });
+
+    colorEl.addEventListener('input', () => {
+      page.color = colorEl.value.trim();
+      summary.textContent = stSummaryText(page, key);
+    });
+
+    thumbEl.addEventListener('input', () => {
+      page.thumbnail = thumbEl.value.trim();
+    });
+
+    textEl.addEventListener('input', () => {
+      page.text = textEl.value;
+      counterEl.textContent = `${textEl.value.length} / 4096`;
+      counterEl.style.color = textEl.value.length > 4096 ? '#f08a8a' : '';
+    });
+
+    body.querySelector('[data-st-del]').addEventListener('click', () => {
+      if (!confirm(`Удалить ютубера «${page.option || key}»?`)) return;
+      delete pages[key];
+      renderStPages();
+    });
+
+    box.appendChild(body);
+    host.appendChild(box);
+  });
+}
+
+async function saveSlendytub() {
+  if (!slendytubState) return;
+
+  slendytubState.author = document.getElementById('stAuthor').value.trim();
+  slendytubState.color = document.getElementById('stColor').value.trim() || '#262B64';
+  slendytubState.main = slendytubState.main || {};
+  slendytubState.main.image = document.getElementById('stImage').value.trim();
+  slendytubState.main.text = document.getElementById('stMainText').value;
+  slendytubState.buttons = slendytubState.buttons || {};
+  slendytubState.buttons.list = document.getElementById('stBtnList').value;
+  slendytubState.buttons.apply = document.getElementById('stBtnApply').value;
+  slendytubState.emptyListText = document.getElementById('stEmptyList').value;
+  slendytubState.emptyApplyText = document.getElementById('stEmptyApply').value;
+  slendytubState.list = slendytubState.list || {};
+  slendytubState.list.text = document.getElementById('stListText').value;
+  slendytubState.list.placeholder = document.getElementById('stListPlaceholder').value.trim();
+  slendytubState.list.pages = slendytubState.list.pages || {};
+
+  if ((slendytubState.main.text || '').length > 4096) {
+    setStatus('Текст главной карточки больше 4096 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((slendytubState.list.text || '').length > 4096) {
+    setStatus('Текст карточки со списком больше 4096 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((slendytubState.author || '').length > 256) {
+    setStatus('Имя автора больше 256 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((slendytubState.buttons.list || '').length > 80 || (slendytubState.buttons.apply || '').length > 80) {
+    setStatus('Подпись кнопки больше 80 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((slendytubState.emptyListText || '').length > 2000 || (slendytubState.emptyApplyText || '').length > 2000) {
+    setStatus('Текст заглушки больше 2000 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((slendytubState.list.placeholder || '').length > 150) {
+    setStatus('Подсказка в меню выбора больше 150 символов — Discord не примет.', 'err');
+    return;
+  }
+
+  const pages = Object.entries(slendytubState.list.pages);
+  if (pages.length > 25) {
+    setStatus('В списке не больше 25 ютуберов — Discord не покажет остальных.', 'err');
+    return;
+  }
+  for (const [key, page] of pages) {
+    if (!page || typeof page !== 'object') {
+      setStatus(`Ютубер ${key}: данные повреждены.`, 'err');
+      return;
+    }
+    if ((page.option || '').length > 100) {
+      setStatus(`Название ютубера «${page.option || key}» в меню больше 100 символов — Discord не примет.`, 'err');
+      return;
+    }
+    if ((page.text || '').length > 4096) {
+      setStatus(`Текст карточки ютубера «${page.option || key}» больше 4096 символов — Discord не примет.`, 'err');
+      return;
+    }
+  }
+
+  setStatus('Сохраняю...');
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/slendytub', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(slendytubState),
+    });
+    const data = await res.json();
+    if (data.ok) setStatus(data.message, 'ok');
+    else setStatus('Ошибка: ' + (data.error || 'неизвестно'), 'err');
+  } catch (err) {
+    setStatus('Ошибка сети: ' + err.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Проверка достижений (/првдостижений)
 // ---------------------------------------------------------------------------
 let reviewBindingsReady = false;
@@ -3924,6 +4319,11 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     return;
   }
 
+  if (activeTab === 'slendytub') {
+    await saveSlendytub();
+    return;
+  }
+
   if (activeTab === 'review') {
     await saveReview();
     return;
@@ -3985,6 +4385,7 @@ bindSearchFields();
 bindOtzivyFields();
 bindGamesFields();
 bindAchFields();
+bindSlendytubFields();
 bindReviewFields();
 bindPredFields();
 load().catch((err) => setStatus('Не загрузилось: ' + err.message, 'err'));
