@@ -272,10 +272,106 @@ function packBlocks(blocks, size) {
   return parts;
 }
 
+function charCount(text) {
+  let count = 0;
+  for (const _ of String(text || '')) count++;
+  return count;
+}
+
+// В значениях полей embed заголовки «# …» не рендерятся — заменяем на жирный текст.
+function formatFieldText(text) {
+  return String(text || '').replace(
+    /^(#{1,3})[ \t]+(.+)$/gm,
+    (_, hashes, heading) => `**${heading.trim()}**`
+  );
+}
+
+// Discord: описание одного embed — до 4096 символов, значение поля — до 1024,
+// суммарно по embed — до 6000. Длинный раздел кладём в ОДИН embed: что влезло —
+// в описание (там заголовки остаются крупными), остаток — в поля без названий,
+// чтобы не было второй карточки и не рвались списки.
+function packIntoOneEmbed(text, maxTotal = 5900) {
+  const source = String(text || '').replace(/\r\n?/g, '\n');
+  if (!source.trim()) return { description: '\u200b', fields: [] };
+  if (charCount(source) <= 4096) return { description: source, fields: [] };
+
+  // Длинные строки без переносов режем на части, чтобы они влезли в поля.
+  const lines = [];
+  for (const line of source.split('\n')) {
+    if (charCount(line) <= 1024) {
+      lines.push(line);
+      continue;
+    }
+    const chars = [...line];
+    for (let start = 0; start < chars.length;) {
+      let end = Math.min(start + 1024, chars.length);
+      if (end < chars.length) {
+        for (let i = end - 1; i > start; i--) {
+          if (/\s/.test(chars[i])) {
+            end = i + 1;
+            break;
+          }
+        }
+      }
+      lines.push(chars.slice(start, end).join(''));
+      start = end;
+    }
+  }
+
+  const descLines = [];
+  let descLength = 0;
+  let index = 0;
+  for (; index < lines.length; index++) {
+    const lineLength = charCount(lines[index]);
+    const extra = descLines.length ? 1 + lineLength : lineLength;
+    if (descLength + extra > 4096) break;
+    descLines.push(lines[index]);
+    descLength += extra;
+  }
+  if (!descLines.length) return null;
+
+  const description = descLines.join('\n').trimEnd();
+  const fields = [];
+  let current = [];
+  let currentLength = 0;
+
+  const flush = () => {
+    while (current.length && !current[0].trim()) current.shift();
+    while (current.length && !current[current.length - 1].trim()) current.pop();
+    if (!current.length) return true;
+    const value = formatFieldText(current.join('\n'));
+    if (charCount(value) > 1024) return false;
+    fields.push(value);
+    current = [];
+    currentLength = 0;
+    return true;
+  };
+
+  for (; index < lines.length; index++) {
+    const line = lines[index];
+    const lineLength = charCount(line);
+    const extra = current.length ? 1 + lineLength : lineLength;
+    if (currentLength + extra > 1024 && current.length) {
+      // Пустые строки на стыке полей не нужны
+      if (!line.trim()) continue;
+      if (!flush()) return null;
+    }
+    current.push(line);
+    currentLength += current.length === 1 ? lineLength : 1 + lineLength;
+  }
+  if (!flush()) return null;
+
+  if (fields.length > 25) return null;
+  const total = charCount(description) + fields.reduce((sum, value) => sum + charCount(value) + 1, 0);
+  if (total > maxTotal) return null;
+
+  return { description, fields };
+}
+
 // Discord: описание одного embed — до 4096 символов, а суммарно по всем
-// embed одного сообщения — до 6000. Поэтому длинный раздел раскладываем
-// по embed-описаниям (заголовки в них остаются крупными), но отправляем
-// всё одним сообщением, не разрывая списки ролей.
+// embed одного сообщения — до 6000. Запасной вариант для очень длинных
+// разделов, которые не помещаются в один embed: несколько embed одним
+// сообщением, заголовки остаются крупными.
 function packIntoEmbeds(text, size = 4096) {
   return packBlocks(splitIntoBlocks(text, size), size);
 }
@@ -311,13 +407,38 @@ async function sendSection(interaction, key, source = 'nav') {
   // :name: -> <:name:id>, чтобы работали эмодзи с других серверов
   text = emojis.resolve(text);
 
-  const parts = packIntoEmbeds(text);
-  if (!parts.length) parts.push('\u200b');
-
   const icon = avatars.thumbnail(interaction);
   const color = isTest ? nav.TEST_SECTION_COLOR : nav.SECTION_COLOR;
   const title = section.title ? emojis.resolve(section.title) : '';
   const extraRows = buttons.sectionRows(section, sections, source);
+
+  // Длинный раздел целиком в один embed: описание + (если не влезло) поля.
+  // Так это одна карточка, а заголовки в описании остаются крупными.
+  const single = packIntoOneEmbed(text);
+  const singleTotal = single
+    ? charCount(single.description) + single.fields.reduce((sum, value) => sum + charCount(value) + 1, 0) + charCount(title)
+    : Infinity;
+  if (single && singleTotal <= 5950) {
+    // Discord считает лимит в 4096 символов по code points, а EmbedBuilder
+    // discord.js — по UTF-16 (эмодзи и «𝄢» весят два). Поэтому для длинного
+    // описания отправляем обычный API-объект embed без проверки билдера.
+    const embed = {
+      color,
+      description: single.description || '\u200b',
+    };
+    if (title) embed.title = title;
+    if (icon) embed.thumbnail = { url: icon };
+    if (single.fields.length) {
+      embed.fields = single.fields.map((value) => ({ name: '\u200b', value, inline: false }));
+    }
+    if (section.image) embed.image = { url: section.image };
+
+    await interaction.reply({ embeds: [embed], components: extraRows, flags: MessageFlags.Ephemeral });
+    return;
+  }
+
+  const parts = packIntoEmbeds(text);
+  if (!parts.length) parts.push('\u200b');
 
   const embeds = parts.map((part, index) => {
     const embed = new EmbedBuilder()
@@ -337,7 +458,7 @@ async function sendSection(interaction, key, source = 'nav') {
 
   // Discord разрешает до 10 embed в одном сообщении и до 6000 символов суммарно.
   // Если весь раздел помещается — отправляем все карточки одним сообщением.
-  const totalChars = parts.reduce((sum, part) => sum + part.length, 0) + title.length;
+  const totalChars = parts.reduce((sum, part) => sum + charCount(part), 0) + charCount(title);
   if (embeds.length <= 10 && totalChars <= 5950) {
     await interaction.reply({ embeds, components: extraRows, flags: MessageFlags.Ephemeral });
     return;
