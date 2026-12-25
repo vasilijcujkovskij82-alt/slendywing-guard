@@ -842,6 +842,16 @@ client.on('interactionCreate', async (interaction) => {
       }
       return;
     }
+
+    // Окно анкеты ютубера: slendytub:apply1 (шаг 1) и slendytub:apply2 (шаг 2)
+    if (interaction.customId.startsWith('slendytub:')) {
+      try {
+        await slendytub.handleModal(interaction);
+      } catch (err) {
+        console.log(`  [!] Ошибка заявки SlendyTub: ${err.message}`);
+      }
+      return;
+    }
     return;
   }
 

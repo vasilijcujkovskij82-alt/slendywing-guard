@@ -851,17 +851,80 @@ const server = http.createServer((req, res) => {
         }
       }
 
+      if ((data.emptyListText || '').length > 2000) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'Текст «заглушка списка» больше 2000 символов — Discord не примет.' })
+        );
+      }
+
+      if (!data.apply || typeof data.apply !== 'object' || Array.isArray(data.apply)) {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля apply' }));
+      }
+
+      if (
+        !data.apply.publication ||
+        typeof data.apply.publication !== 'object' ||
+        Array.isArray(data.apply.publication)
+      ) {
+        return send(res, 400, JSON.stringify({ ok: false, error: 'Нет поля apply.publication' }));
+      }
+
       for (const [key, label] of [
-        ['emptyListText', 'заглушка списка'],
-        ['emptyApplyText', 'заглушка заявки'],
+        ['title', 'Заголовок окна анкеты'],
+        ['channelLabel', 'Ссылка на ваш канал'],
+        ['avatarLabel', 'Аватарка вашего канала'],
+        ['socialLabel', 'Ссылка на ваши социальные сети'],
       ]) {
-        if ((data[key] || '').length > 2000) {
+        if (String(data.apply[key] ?? '').length > 45) {
           return send(
             res,
             400,
-            JSON.stringify({ ok: false, error: `Текст «${label}» больше 2000 символов — Discord не примет.` })
+            JSON.stringify({ ok: false, error: `«${label}» больше 45 символов — Discord не примет.` })
           );
         }
+      }
+
+      if (String(data.apply.confirmButton ?? '').length > 80) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'Подпись кнопки «Я УВЕРЕН» больше 80 символов — Discord не примет.' })
+        );
+      }
+
+      if (String(data.apply.confirmText ?? '').length > 4096) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'Текст предупреждения больше 4096 символов — Discord не примет.' })
+        );
+      }
+
+      if (String(data.apply.incompleteText ?? '').length > 2000) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'Текст «Если поля не заполнены» больше 2000 символов — Discord не примет.' })
+        );
+      }
+
+      const applyChannelId = String(data.apply.channelId ?? '').trim();
+      if (applyChannelId && !/^\d{17,20}$/.test(applyChannelId)) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'ID канала для заявок: 17–20 цифр или пусто.' })
+        );
+      }
+
+      if (String(data.apply.publication.text ?? '').length > 4096) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, error: 'Текст публикации заявки больше 4096 символов — Discord не примет.' })
+        );
       }
 
       const pages = Object.entries(data.list.pages);

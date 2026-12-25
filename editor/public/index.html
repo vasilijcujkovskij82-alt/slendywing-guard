@@ -1028,15 +1028,62 @@
           <input type="text" id="stBtnApply" placeholder="༻📄│ПОДАТЬ ЗАЯВКУ">
         </div>
       </div>
+      <div class="row">
+        <label>Заглушка списка (если ютуберов нет)</label>
+        <input type="text" id="stEmptyList" placeholder="Список ютуберов пока пуст.">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Заявка · предупреждение и окно анкеты</h2>
       <div class="grid">
         <div class="row">
-          <label>Заглушка списка (если ютуберов нет)</label>
-          <input type="text" id="stEmptyList" placeholder="Список ютуберов пока пуст.">
+          <label>Заголовок окна анкеты</label>
+          <input type="text" id="stApplyTitle" placeholder="Заявка ютубера">
         </div>
         <div class="row">
-          <label>Заглушка заявки</label>
-          <input type="text" id="stEmptyApply" placeholder="Приём заявок пока не открыт.">
+          <label>Кнопка «Я УВЕРЕН» на предупреждении</label>
+          <input type="text" id="stApplyConfirmButton" placeholder="༻✅│Я УВЕРЕН">
         </div>
+        <div class="row">
+          <label>Поле «Ссылка на ваш канал»</label>
+          <input type="text" id="stApplyChannelLabel" placeholder="Ссылка на ваш канал">
+        </div>
+        <div class="row">
+          <label>Поле «Аватарка вашего канала»</label>
+          <input type="text" id="stApplyAvatarLabel" placeholder="Аватарка вашего канала">
+        </div>
+        <div class="row">
+          <label>Поле «Ссылка на ваши социальные сети»</label>
+          <input type="text" id="stApplySocialLabel" placeholder="Ссылка на ваши социальные сети">
+        </div>
+        <div class="row">
+          <label>Если поля не заполнены</label>
+          <input type="text" id="stApplyIncomplete" placeholder="Заполни все поля анкеты.">
+        </div>
+        <div class="row">
+          <label>ID канала для заявок (пусто — в канал карточки)</label>
+          <input type="text" id="stApplyChannelId" placeholder="1585821436290011168">
+        </div>
+      </div>
+      <div class="row">
+        <label>Текст предупреждения (видит только нажавший «Подать заявку»)</label>
+        <textarea id="stApplyConfirmText" data-field="st-apply-confirm-text" style="min-height:260px"></textarea>
+        <div class="counter" id="stApplyConfirmCounter">0 / 4096</div>
+      </div>
+      <div class="row">
+        <label>Текст публикации заявки (markdown Discord)</label>
+        <textarea id="stApplyPubText" data-field="st-apply-pub-text" style="min-height:220px"></textarea>
+        <div class="counter" id="stApplyPubCounter">0 / 4096</div>
+      </div>
+      <div class="hint">
+        Кнопка «Подать заявку» показывает нажавшему предупреждение (видит только он): аватарка SW на миниатюре,
+        без автора, с кнопкой «Я УВЕРЕН». Кнопка открывает окно анкеты: канал, аватарка канала, соцсети.
+        После заполнения заявка публикуется в канал карточки (или в канал по ID).<br>
+        Заголовок окна и подписи полей — до 45 символов, кнопка «Я УВЕРЕН» — до 80,
+        текст предупреждения и публикации — до 4096, «Если поля не заполнены» — до 2000.<br>
+        Плейсхолдеры публикации: <b>{member}</b> — упоминание участника, <b>{displayName}</b> / <b>{author}</b> — имя на сервере,
+        <b>{username}</b> — юзернейм, <b>{channel}</b>, <b>{avatar}</b>, <b>{socials}</b> — ответы анкеты.
       </div>
     </div>
 
@@ -2898,6 +2945,8 @@ function updateStCounter(elId, counterId) {
 
 function updateSlendytubCounters() {
   updateStCounter('stMainText', 'stMainCounter');
+  updateStCounter('stApplyConfirmText', 'stApplyConfirmCounter');
+  updateStCounter('stApplyPubText', 'stApplyPubCounter');
 }
 
 function slendytubPages() {
@@ -2914,6 +2963,7 @@ function stSummaryText(page, key) {
 function fillSlendytubDom() {
   if (!slendytubState) return;
 
+  const stApply = slendytubState.apply || {};
   const values = {
     stAuthor: slendytubState.author || '',
     stColor: slendytubState.color || '#262B64',
@@ -2922,7 +2972,15 @@ function fillSlendytubDom() {
     stBtnList: slendytubState.buttons?.list || '',
     stBtnApply: slendytubState.buttons?.apply || '',
     stEmptyList: slendytubState.emptyListText || '',
-    stEmptyApply: slendytubState.emptyApplyText || '',
+    stApplyTitle: stApply.title || '',
+    stApplyConfirmButton: stApply.confirmButton || '',
+    stApplyChannelLabel: stApply.channelLabel || '',
+    stApplyAvatarLabel: stApply.avatarLabel || '',
+    stApplySocialLabel: stApply.socialLabel || '',
+    stApplyConfirmText: stApply.confirmText || '',
+    stApplyIncomplete: stApply.incompleteText || '',
+    stApplyChannelId: stApply.channelId || '',
+    stApplyPubText: stApply.publication?.text || '',
   };
 
   for (const [id, value] of Object.entries(values)) {
@@ -2953,6 +3011,8 @@ async function loadSlendytub() {
   slendytubState.buttons = slendytubState.buttons || {};
   slendytubState.list = slendytubState.list || {};
   slendytubState.list.pages = slendytubState.list.pages || {};
+  slendytubState.apply = slendytubState.apply || {};
+  slendytubState.apply.publication = slendytubState.apply.publication || {};
 
   fillSlendytubDom();
   setStatus('SlendyTub загружен', 'ok');
@@ -2961,6 +3021,12 @@ async function loadSlendytub() {
 function bindSlendytubFields() {
   if (slendytubBindingsReady) return;
   slendytubBindingsReady = true;
+
+  const stApply = () => {
+    slendytubState.apply = slendytubState.apply || {};
+    return slendytubState.apply;
+  };
+  const applyField = (key) => (value) => { stApply()[key] = value; };
 
   const fields = {
     stAuthor: (value) => { slendytubState.author = value; },
@@ -2982,7 +3048,19 @@ function bindSlendytubFields() {
       slendytubState.buttons.apply = value;
     },
     stEmptyList: (value) => { slendytubState.emptyListText = value; },
-    stEmptyApply: (value) => { slendytubState.emptyApplyText = value; },
+    stApplyTitle: applyField('title'),
+    stApplyConfirmButton: applyField('confirmButton'),
+    stApplyChannelLabel: applyField('channelLabel'),
+    stApplyAvatarLabel: applyField('avatarLabel'),
+    stApplySocialLabel: applyField('socialLabel'),
+    stApplyConfirmText: applyField('confirmText'),
+    stApplyIncomplete: applyField('incompleteText'),
+    stApplyChannelId: (value) => { stApply().channelId = value.trim(); },
+    stApplyPubText: (value) => {
+      const apply = stApply();
+      apply.publication = apply.publication || {};
+      apply.publication.text = value;
+    },
   };
 
   for (const [id, apply] of Object.entries(fields)) {
@@ -2991,7 +3069,9 @@ function bindSlendytubFields() {
     el.addEventListener('input', () => {
       if (!slendytubState) return;
       apply(el.value);
-      if (id === 'stMainText') updateSlendytubCounters();
+      if (id === 'stMainText' || id === 'stApplyConfirmText' || id === 'stApplyPubText') {
+        updateSlendytubCounters();
+      }
     });
   }
 
@@ -3106,10 +3186,38 @@ async function saveSlendytub() {
   slendytubState.buttons.list = document.getElementById('stBtnList').value;
   slendytubState.buttons.apply = document.getElementById('stBtnApply').value;
   slendytubState.emptyListText = document.getElementById('stEmptyList').value;
-  slendytubState.emptyApplyText = document.getElementById('stEmptyApply').value;
+  delete slendytubState.emptyApplyText;
   slendytubState.list = slendytubState.list || {};
   delete slendytubState.list.text;
   slendytubState.list.pages = slendytubState.list.pages || {};
+
+  const stApply = (slendytubState.apply = slendytubState.apply || {});
+  for (const [id, key] of [
+    ['stApplyTitle', 'title'],
+    ['stApplyConfirmButton', 'confirmButton'],
+    ['stApplyChannelLabel', 'channelLabel'],
+    ['stApplyAvatarLabel', 'avatarLabel'],
+    ['stApplySocialLabel', 'socialLabel'],
+    ['stApplyConfirmText', 'confirmText'],
+    ['stApplyIncomplete', 'incompleteText'],
+  ]) {
+    const el = document.getElementById(id);
+    if (el) stApply[key] = el.value;
+  }
+  const stApplyChannelId = document.getElementById('stApplyChannelId');
+  if (stApplyChannelId) stApply.channelId = stApplyChannelId.value.trim();
+  stApply.publication = stApply.publication || {};
+  const stApplyPubText = document.getElementById('stApplyPubText');
+  if (stApplyPubText) stApply.publication.text = stApplyPubText.value;
+
+  // Поля старой двухшаговой анкеты больше не используются — не сохраняем их.
+  for (const key of [
+    'title2', 'ageLabel', 'agePlaceholder', 'onlySlendyLabel', 'onlySlendyPlaceholder',
+    'promoLabel', 'promoDescription', 'promoYes', 'promoNo', 'continueButton',
+    'step2Text', 'expiredText',
+  ]) {
+    delete stApply[key];
+  }
 
   if ((slendytubState.main.text || '').length > 4096) {
     setStatus('Текст главной карточки больше 4096 символов — Discord не примет.', 'err');
@@ -3123,8 +3231,39 @@ async function saveSlendytub() {
     setStatus('Подпись кнопки больше 80 символов — Discord не примет.', 'err');
     return;
   }
-  if ((slendytubState.emptyListText || '').length > 2000 || (slendytubState.emptyApplyText || '').length > 2000) {
-    setStatus('Текст заглушки больше 2000 символов — Discord не примет.', 'err');
+  if ((slendytubState.emptyListText || '').length > 2000) {
+    setStatus('Текст заглушки списка больше 2000 символов — Discord не примет.', 'err');
+    return;
+  }
+  for (const [key, label] of [
+    ['title', 'Заголовок окна анкеты'],
+    ['channelLabel', 'Ссылка на ваш канал'],
+    ['avatarLabel', 'Аватарка вашего канала'],
+    ['socialLabel', 'Ссылка на ваши социальные сети'],
+  ]) {
+    if ((stApply[key] || '').length > 45) {
+      setStatus(`«${label}»: больше 45 символов — Discord не примет.`, 'err');
+      return;
+    }
+  }
+  if ((stApply.confirmButton || '').length > 80) {
+    setStatus('Подпись кнопки «Я УВЕРЕН» больше 80 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((stApply.confirmText || '').length > 4096) {
+    setStatus('Текст предупреждения больше 4096 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((stApply.incompleteText || '').length > 2000) {
+    setStatus('«Если поля не заполнены»: больше 2000 символов — Discord не примет.', 'err');
+    return;
+  }
+  if ((stApply.channelId || '') && !/^\d{17,20}$/.test(stApply.channelId)) {
+    setStatus('ID канала для заявок: 17–20 цифр или пусто.', 'err');
+    return;
+  }
+  if ((stApply.publication.text || '').length > 4096) {
+    setStatus('Текст публикации заявки больше 4096 символов — Discord не примет.', 'err');
     return;
   }
   const pages = Object.entries(slendytubState.list.pages);

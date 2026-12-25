@@ -5,7 +5,9 @@
 // Настройки лежат в slendytub.json и перечитываются на лету:
 //   /slendytub -> карточка с автором, текстом и миниатюрой;
 //   «ОТКРЫТЬ СПИСОК ЮТУБЕРОВ» -> все карточки ютуберов одним списком в одном сообщении;
-//   «ПОДАТЬ ЗАЯВКУ»           -> пока заглушка (приём заявок закрыт).
+//   «ПОДАТЬ ЗАЯВКУ»           -> эфемерное предупреждение (видит только нажавший) с кнопкой
+//                                «Я УВЕРЕН»; кнопка открывает окно анкеты (канал, аватарка,
+//                                соцсети), после заполнения заявка публикуется в канал.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -14,6 +16,10 @@ const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ModalBuilder,
+  LabelBuilder,
+  TextInputBuilder,
+  TextInputStyle,
   MessageFlags,
 } = require('discord.js');
 
@@ -46,9 +52,49 @@ const FALLBACK = {
     apply: '༻📄│ПОДАТЬ ЗАЯВКУ',
   },
   emptyListText: 'Список ютуберов пока пуст.',
-  emptyApplyText: 'Приём заявок пока не открыт.',
   list: {
     pages: {},
+  },
+  apply: {
+    title: 'Заявка ютубера',
+    channelLabel: 'Ссылка на ваш канал',
+    channelPlaceholder: 'https://www.youtube.com/@...',
+    avatarLabel: 'Аватарка вашего канала',
+    avatarPlaceholder: 'Ссылка на картинку аватарки',
+    socialLabel: 'Ссылка на ваши социальные сети',
+    socialPlaceholder: 'https://...',
+    confirmText: [
+      '> ## 𝄢 ❔ │ Вы точно уверенны?',
+      '',
+      '### 𝄢 ❗ │ После того как вашу заявку примут, вы соглашаетесь с тем, что вы должны делать, чтобы оставаться на посте:',
+      '',
+      '- 𝄢 1 │ Вы будете обязаны пиарить сервер SlendyWing каждые 1-2 видео. Вы будете обязаны показывать рекламу администрации сервера, она будет проверяться на наличие дезинформации и на то, насколько она эффективна. За невыполнение нормы в пиар каждые 1-2 видео вас отстранят от должности.',
+      '',
+      '- 𝄢 2 │ Вас могут в любой момент снять с должности, если администрация посчитает это нужным.',
+      '',
+      '- 𝄢 3 │ SlendyWing не будет участвовать в ваших конфликтах и никак не будет вас защищать. Вступление на должность не дает вам какой-то защиты от неправоты в конфликте, вы будете обязаны разбираться с этим самостоятельно.',
+    ].join('\n'),
+    confirmButton: '༻✅│Я УВЕРЕН',
+    incompleteText: 'Заполни все поля анкеты.',
+    channelId: '',
+    publication: {
+      text: [
+        '### **༻Заявка от участника {member}༺**',
+        '',
+        '### ༻│Ссылка на ваш канал:',
+        '```',
+        '{channel}',
+        '```',
+        '### ༻│Аватарка вашего канала:',
+        '```',
+        '{avatar}',
+        '```',
+        '### ༻│Ссылка на ваши социальные сети:',
+        '```',
+        '{socials}',
+        '```',
+      ].join('\n'),
+    },
   },
 };
 
@@ -105,6 +151,24 @@ function resolveImage(value, fallbackFile = '') {
   if (!image) return '';
   if (/^https?:\/\//i.test(image)) return image;
   return avatars.assetUrl(image);
+}
+
+function clip(value, max) {
+  return String(value ?? '').trim().slice(0, max);
+}
+
+function fillTemplate(template, values) {
+  return String(template || '').replace(
+    /\{(author|member|username|displayName|channel|avatar|socials)\}/g,
+    (whole, key) => (values[key] == null ? '' : String(values[key]))
+  );
+}
+
+// Текст для блока ```…```: тройные обратные кавычки внутри рвут разметку.
+function codeSafe(value) {
+  return String(value ?? '')
+    .trim()
+    .replace(/`{3,}/g, '``');
 }
 
 function createButton(customId, label) {
@@ -222,7 +286,254 @@ function listView(interaction) {
 }
 
 // ---------------------------------------------------------------------------
-// Кнопки главной карточки
+// Заявка ютубера: настройки
+// ---------------------------------------------------------------------------
+function applyConfig(data = read()) {
+  const custom = data.apply && typeof data.apply === 'object' ? data.apply : {};
+  const publication =
+    custom.publication && typeof custom.publication === 'object'
+      ? custom.publication
+      : {};
+  return {
+    ...FALLBACK.apply,
+    ...custom,
+    publication: { ...FALLBACK.apply.publication, ...publication },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Заявка ютубера: эфемерное предупреждение с кнопкой «Я УВЕРЕН»
+// ---------------------------------------------------------------------------
+function applyConfirmView(interaction, cardId = '') {
+  const data = read();
+  const cfg = applyConfig(data);
+
+  const embed = new EmbedBuilder()
+    .setColor(parseColor(data.color))
+    .setDescription(
+      emojis.resolve(String(cfg.confirmText || FALLBACK.apply.confirmText)).slice(0, 4096) || ' '
+    );
+
+  // Аватарка SlendyWing на миниатюре, автора нет.
+  const thumbnail = avatars.thumbnail(interaction);
+  if (thumbnail) embed.setThumbnail(thumbnail);
+
+  // id карточки с кнопкой «Подать заявку» передаём дальше, чтобы потом ответить на неё.
+  const id = /^\d{17,20}$/.test(String(cardId || '')) ? String(cardId) : '';
+  const row = new ActionRowBuilder().addComponents(
+    createButton(
+      id ? `slendytub:applyConfirm:${id}` : 'slendytub:applyConfirm',
+      cfg.confirmButton || FALLBACK.apply.confirmButton
+    )
+  );
+
+  return { embeds: [embed], components: [row], flags: MessageFlags.Ephemeral };
+}
+
+// ---------------------------------------------------------------------------
+// Заявка ютубера: окно анкеты (3 поля)
+// ---------------------------------------------------------------------------
+function textInput(customId, options = {}) {
+  const input = new TextInputBuilder()
+    .setCustomId(customId)
+    .setStyle(options.style ?? TextInputStyle.Short)
+    .setRequired(options.required ?? true)
+    .setMaxLength(Math.max(1, Math.min(4000, options.maxLength ?? 500)));
+
+  const placeholder = clip(options.placeholder, 100);
+  if (placeholder) input.setPlaceholder(placeholder);
+  return input;
+}
+
+function textLabel(label, input, description = '') {
+  const builder = new LabelBuilder()
+    .setLabel(clip(label, 45) || '—')
+    .setTextInputComponent(input);
+  const hint = clip(description, 100);
+  if (hint) builder.setDescription(hint);
+  return builder;
+}
+
+function applyModal(data, cardId = '') {
+  const cfg = applyConfig(data);
+  const id = /^\d{17,20}$/.test(String(cardId || '')) ? String(cardId) : '';
+
+  const labels = [
+    textLabel(
+      cfg.channelLabel,
+      textInput('st_channel', {
+        maxLength: 500,
+        placeholder: cfg.channelPlaceholder,
+      })
+    ),
+    textLabel(
+      cfg.avatarLabel,
+      textInput('st_avatar', {
+        maxLength: 500,
+        placeholder: cfg.avatarPlaceholder,
+      })
+    ),
+    textLabel(
+      cfg.socialLabel,
+      textInput('st_socials', {
+        maxLength: 500,
+        placeholder: cfg.socialPlaceholder,
+      })
+    ),
+  ];
+
+  return new ModalBuilder()
+    .setCustomId(id ? `slendytub:applyModal:${id}` : 'slendytub:applyModal')
+    .setTitle(clip(cfg.title, 45) || FALLBACK.apply.title)
+    .addComponents(...labels);
+}
+
+// ---------------------------------------------------------------------------
+// Заявка ютубера: публикация
+// ---------------------------------------------------------------------------
+function applicationView(interaction, values = {}) {
+  const data = read();
+  const cfg = applyConfig(data);
+  const user = values.user || interaction.user;
+  const member = interaction.member;
+
+  const username = user?.username || '';
+  const displayName = clip(
+    member?.displayName || user?.globalName || user?.displayName || username || 'участник',
+    100
+  );
+
+  const placeholders = {
+    author: displayName || 'участник',
+    member: user?.id ? `<@${user.id}>` : displayName,
+    username,
+    displayName: displayName || 'участник',
+    channel: codeSafe(values.channel),
+    avatar: codeSafe(values.avatar),
+    socials: codeSafe(values.socials),
+  };
+
+  const template = String(cfg.publication?.text ?? FALLBACK.apply.publication.text);
+  const description = emojis
+    .resolve(fillTemplate(template, placeholders))
+    .slice(0, 4096);
+
+  const embed = new EmbedBuilder()
+    .setColor(parseColor(data.color))
+    .setAuthor({
+      name: clip(`Заявка · ${displayName || 'участник'}`, 256),
+      iconURL: avatars.userAvatarUrl(user) || undefined,
+    })
+    .setDescription(description || FALLBACK.apply.publication.text);
+
+  // Если «аватарка канала» — ссылка на картинку, показываем её справа сверху.
+  const avatarUrl = String(values.avatar || '').trim();
+  if (/^https?:\/\/\S+$/i.test(avatarUrl)) embed.setThumbnail(avatarUrl);
+
+  return { embeds: [embed], allowedMentions: { parse: [] } };
+}
+
+async function sendApplication(interaction, payload, cardId = '') {
+  const cfg = applyConfig();
+
+  // Отдельный канал для заявок, если указан в настройках.
+  const channelId = clip(cfg.channelId, 25);
+  if (/^\d{17,20}$/.test(channelId)) {
+    try {
+      const channel = await interaction.client.channels.fetch(channelId);
+      if (channel?.isTextBased?.()) return await channel.send(payload);
+    } catch (err) {
+      console.log(`  [!] Канал заявок ${channelId} недоступен: ${err.message}`);
+    }
+  }
+
+  // Ответом на карточку с кнопкой «Подать заявку», если она доступна.
+  if (/^\d{17,20}$/.test(String(cardId || '')) && interaction.channel?.messages?.fetch) {
+    try {
+      const source = await interaction.channel.messages.fetch(String(cardId));
+      if (source?.reply) {
+        return await source.reply({
+          ...payload,
+          allowedMentions: { parse: [], repliedUser: false },
+        });
+      }
+    } catch {
+      // карточку удалили или нет доступа — отправим обычным сообщением
+    }
+  }
+
+  return interaction.channel.send(payload);
+}
+
+// ---------------------------------------------------------------------------
+// Заявка ютубера: отправка анкеты → публикация
+// ---------------------------------------------------------------------------
+async function submitApplication(interaction, cardId = '') {
+  const data = read();
+  const cfg = applyConfig(data);
+
+  const readField = (id) => {
+    try {
+      return String(interaction.fields.getTextInputValue(id) || '').trim();
+    } catch {
+      return '';
+    }
+  };
+
+  const channel = readField('st_channel');
+  const avatar = readField('st_avatar');
+  const socials = readField('st_socials');
+
+  if (!channel || !avatar || !socials) {
+    await interaction.reply({
+      content: emojis
+        .resolve(String(cfg.incompleteText || FALLBACK.apply.incompleteText))
+        .slice(0, 2000),
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  // Закрываем окно без «SlendyWing думает»: deferUpdate подтверждает отправку окна
+  // без индикатора «думает». Если Discord его не принял — отвечаем эфемерно.
+  let usedReply = false;
+  try {
+    await interaction.deferUpdate();
+  } catch {
+    usedReply = true;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  }
+
+  try {
+    const freshUser = await avatars.freshUser(interaction.client, interaction.user);
+    const payload = applicationView(interaction, {
+      channel,
+      avatar,
+      socials,
+      user: freshUser,
+    });
+    await sendApplication(interaction, payload, cardId);
+
+    // Подтверждение не показываем — сразу убираем служебный ответ.
+    if (usedReply) await interaction.deleteReply().catch(() => {});
+  } catch (err) {
+    if (usedReply) {
+      await interaction
+        .editReply({ content: `Не удалось отправить заявку: ${err.message}` })
+        .catch(() => {});
+    } else {
+      await interaction
+        .followUp({
+          content: `Не удалось отправить заявку: ${err.message}`,
+          flags: MessageFlags.Ephemeral,
+        })
+        .catch(() => {});
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Кнопки главной карточки и подтверждения
 // ---------------------------------------------------------------------------
 async function handleButton(interaction, action) {
   const data = read();
@@ -254,13 +565,17 @@ async function handleButton(interaction, action) {
     return;
   }
 
+  // «ПОДАТЬ ЗАЯВКУ» — эфемерное предупреждение с кнопкой «Я УВЕРЕН».
   if (action === 'apply') {
-    await interaction.reply({
-      content: emojis
-        .resolve(String(data.emptyApplyText || FALLBACK.emptyApplyText))
-        .slice(0, 2000),
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply(applyConfirmView(interaction, interaction.message?.id || ''));
+    return;
+  }
+
+  // «Я УВЕРЕН» — открываем окно анкеты (канал, аватарка, соцсети).
+  const confirmPrefix = 'applyConfirm:';
+  if (action === 'applyConfirm' || action.startsWith(confirmPrefix)) {
+    const cardId = action.startsWith(confirmPrefix) ? action.slice(confirmPrefix.length) : '';
+    await interaction.showModal(applyModal(data, cardId));
     return;
   }
 
@@ -270,11 +585,30 @@ async function handleButton(interaction, action) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Отправка окна анкеты: slendytub:applyModal[:id карточки]
+// ---------------------------------------------------------------------------
+async function handleModal(interaction) {
+  if (!interaction.isModalSubmit()) return;
+
+  const prefix = 'slendytub:applyModal:';
+  if (interaction.customId === 'slendytub:applyModal' || interaction.customId.startsWith(prefix)) {
+    const cardId = interaction.customId.startsWith(prefix)
+      ? interaction.customId.slice(prefix.length)
+      : '';
+    await submitApplication(interaction, cardId);
+  }
+}
+
 module.exports = {
   SLENDYTUB_PATH,
   read,
   mainView,
   listView,
   listViews,
+  applyConfirmView,
+  applyModal,
+  applicationView,
   handleButton,
+  handleModal,
 };
