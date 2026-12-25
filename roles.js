@@ -66,6 +66,16 @@ function parseColor(value) {
   return Number.isNaN(parsed) ? 0x262b64 : parsed;
 }
 
+// Discord: не больше 5 кнопок в одном ряду; до 15 кнопок раскладываем в 3 ряда.
+const MAX_BUTTONS_PER_ROW = 5;
+const MAX_BUTTONS = 15;
+
+function chunk(list, size) {
+  const out = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
 // ID роли можно ввести как «123456789012345678» или как упоминание «<@&123456789012345678>».
 function normalizeRoleId(value) {
   const match = String(value || '').match(/\d{5,25}/);
@@ -102,14 +112,16 @@ function menuRows() {
   const data = read();
   const entries = Object.entries(data.categories || {}).filter(([, cat]) => cat && !cat.hidden);
 
-  const list = entries.slice(0, 5).map(([key, cat]) =>
+  const list = entries.slice(0, MAX_BUTTONS).map(([key, cat]) =>
     new ButtonBuilder()
       .setCustomId(`rolemenu:${key}`)
       .setLabel(String(cat.label || key).slice(0, 80))
       .setStyle(ButtonStyle.Secondary)
   );
 
-  return list.length ? [new ActionRowBuilder().addComponents(list)] : [];
+  return chunk(list, MAX_BUTTONS_PER_ROW).map((group) =>
+    new ActionRowBuilder().addComponents(group)
+  );
 }
 
 function categoryRows(interaction, key) {
@@ -129,13 +141,15 @@ function categoryRows(interaction, key) {
         .filter((button) => button.roleId)
     : [];
   if (buttons.length) {
-    const list = buttons.slice(0, 5).map((button) =>
+    const list = buttons.slice(0, MAX_BUTTONS).map((button) =>
       new ButtonBuilder()
         .setCustomId(`roletoggle:${key}:${button.roleId}`)
         .setLabel(String(button.label || 'РОЛЬ').slice(0, 80))
         .setStyle(ButtonStyle.Secondary)
     );
-    rows.push(new ActionRowBuilder().addComponents(list));
+    for (const group of chunk(list, MAX_BUTTONS_PER_ROW)) {
+      rows.push(new ActionRowBuilder().addComponents(group));
+    }
   }
 
   // Селект (например, цвета)

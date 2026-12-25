@@ -148,8 +148,8 @@
     <div class="card">
       <button class="btn" id="addCategoryBtn" type="button">+ Категория</button>
       <div class="hint">
-        Категории — это кнопки главного меню. Внутри категории можно добавить до 5 кнопок ролей
-        и селект (например, цвета).
+        Категории — это кнопки главного меню. Внутри категории можно добавить до 15 кнопок ролей
+        (они разложатся по рядам) и селект (например, цвета).
       </div>
     </div>
   </div>
@@ -1415,7 +1415,7 @@ function renderRoleCategories() {
     card.querySelector('[data-addbutton]').addEventListener('click', () => {
       const target = rolesState.categories[key];
       target.buttons = Array.isArray(target.buttons) ? target.buttons : [];
-      if (target.buttons.length >= 5) return setStatus('В одной категории не больше 5 кнопок.', 'err');
+      if (target.buttons.length >= 15) return setStatus('В одной категории не больше 15 кнопок.', 'err');
       target.buttons.push({ label: '༻│НОВАЯ РОЛЬ', roleId: '' });
       renderRoleCategories();
     });
@@ -2422,8 +2422,8 @@ document.getElementById('addGameCategoryBtn').addEventListener('click', () => {
   if (!key) return;
   if (!/^[a-z0-9_]+$/.test(key)) return alert('Только латиница, цифры и _');
   if (gamesState.categories[key]) return alert('Такая категория уже есть');
-  if (Object.keys(gamesState.categories).length >= 5) {
-    return setStatus('На главной карточке не больше 5 кнопок-категорий.', 'err');
+  if (Object.keys(gamesState.categories).length >= 15) {
+    return setStatus('На главной карточке не больше 15 кнопок-категорий.', 'err');
   }
 
   gamesState.categories[key] = {
@@ -3385,13 +3385,13 @@ function renderNavExtraButtons() {
     add.type = 'button';
     add.className = 'btn';
     add.textContent = '+ Кнопка в раздел';
-    if (list.length >= 5) {
+    if (list.length >= 15) {
       add.disabled = true;
-      add.title = 'В одном разделе не больше 5 кнопок — Discord не покажет остальные.';
+      add.title = 'В одном разделе не больше 15 кнопок.';
     }
     add.addEventListener('click', () => {
       section.buttons = Array.isArray(section.buttons) ? section.buttons : [];
-      if (section.buttons.length >= 5) return setStatus('В одном разделе не больше 5 кнопок.', 'err');
+      if (section.buttons.length >= 15) return setStatus('В одном разделе не больше 15 кнопок.', 'err');
       section.buttons.push({ label: 'НОВАЯ КНОПКА', emoji: '', target: '' });
       renderNavExtraButtons();
     });
@@ -3480,13 +3480,13 @@ function renderRoleToggleButtons() {
     add.type = 'button';
     add.className = 'btn';
     add.textContent = '+ Кнопка роли';
-    if (list.length >= 5) {
+    if (list.length >= 15) {
       add.disabled = true;
-      add.title = 'В одной категории не больше 5 кнопок.';
+      add.title = 'В одной категории не больше 15 кнопок.';
     }
     add.addEventListener('click', () => {
       cat.buttons = Array.isArray(cat.buttons) ? cat.buttons : [];
-      if (cat.buttons.length >= 5) return setStatus('В одной категории не больше 5 кнопок.', 'err');
+      if (cat.buttons.length >= 15) return setStatus('В одной категории не больше 15 кнопок.', 'err');
       cat.buttons.push({ label: '༻│НОВАЯ РОЛЬ', roleId: '' });
       renderRoleToggleButtons();
     });

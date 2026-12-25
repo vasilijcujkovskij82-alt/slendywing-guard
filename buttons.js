@@ -63,13 +63,16 @@ function navRows(sections, prefix = 'nav') {
  * Дополнительные кнопки внутри раздела.
  * В content.json это поле buttons: [{ "label": "ДОСКА ПОЧЕТА", "emoji": "🎖", "target": "honor" }]
  */
+// Discord: не больше 5 кнопок в ряду; до 15 дополнительных кнопок — 3 ряда.
+const MAX_SECTION_BUTTONS = 15;
+
 function sectionRows(section, sections, prefix = 'nav') {
   const list = Array.isArray(section?.buttons) ? section.buttons : [];
   if (list.length === 0) return [];
 
   const buttons = list
     .filter((button) => button && button.target && (sections?.[button.target] || button.target.startsWith('url:')))
-    .slice(0, 5)
+    .slice(0, MAX_SECTION_BUTTONS)
     .map((button) => {
       if (button.target.startsWith('url:')) {
         const { caption, emoji: fallback } = buildLabel(button.label || 'ССЫЛКА', button.emoji);
@@ -92,7 +95,7 @@ function sectionRows(section, sections, prefix = 'nav') {
       });
     });
 
-  return buttons.length ? [new ActionRowBuilder().addComponents(buttons)] : [];
+  return chunk(buttons, 5).map((group) => new ActionRowBuilder().addComponents(group));
 }
 
 module.exports = { navRows, sectionRows, buildLabel };
