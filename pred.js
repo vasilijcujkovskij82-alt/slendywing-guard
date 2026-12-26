@@ -54,7 +54,7 @@ const FALLBACK = {
     ruleLabel: 'Выбери правило',
     countLabel: 'Кол-во предупреждений за акт',
     actLabel: 'Акт',
-    muteLabel: 'Выдача мута',
+    muteLabel: 'Выдача мута (необязательно)',
     gulagLabel: 'Посадить в гулаг?',
   },
   publication: {
@@ -84,7 +84,8 @@ const FALLBACK = {
   // Мут: максимум и подсказка в поле ввода
   mute: {
     maxHours: 168,
-    placeholder: 'Пример: 1ч 30м (максимум {max} часов, или-же 7 дней)',
+    placeholder:
+      'Необязательно. Пример: 1ч 30м (максимум {max} часов, или-же 7 дней)',
   },
   // Цвета рамок: отказ, выпуск из гулага, подтверждение
   colors: {
@@ -309,22 +310,23 @@ function confirmColor(data) {
 }
 
 // Личные сообщения участнику: отдельно о муте, гулаге или общее при муте + гулаге.
+// Без мута (muteMs === null) шлём только про гулаг, а если гулага тоже нет — ничего.
 // Каждое приходит в рамке (Components V2) цветом из «Цвет рамки» pred.json.
 async function sendPunishmentDm(data, values) {
   const dm = { ...FALLBACK.dm, ...(data.dm || {}) };
+  const hasMute = values.muteMs !== null && values.muteMs !== undefined;
   const messages = [];
   const placeholders = {
     ruleText: values.ruleText,
     moderator: values.moderator,
-    expires:
-      values.muteMs !== null
-        ? `<t:${Math.floor((Date.now() + values.muteMs) / 1000)}:F>`
-        : '',
+    expires: hasMute
+      ? `<t:${Math.floor((Date.now() + values.muteMs) / 1000)}:F>`
+      : '',
   };
 
-  if (values.muteMs !== null && values.gulag) {
+  if (hasMute && values.gulag) {
     messages.push(fillTemplate(dm.muteGulag || FALLBACK.dm.muteGulag, placeholders));
-  } else if (values.muteMs !== null) {
+  } else if (hasMute) {
     messages.push(fillTemplate(dm.mute || FALLBACK.dm.mute, placeholders));
   } else if (values.gulag) {
     messages.push(fillTemplate(dm.gulag || FALLBACK.dm.gulag, placeholders));
@@ -781,14 +783,14 @@ async function pickRule(interaction) {
       ),
     numberSelect('pred_count', label('countLabel'), ['1', '2', '3', '4', '5']),
     numberSelect('pred_act', label('actLabel'), ['1', '2']),
-    // Мут обязателен: без него предупреждение не выдаётся
+    // Мут необязателен: пустое поле — предупреждение без тайм-аута
     new LabelBuilder()
       .setLabel(label('muteLabel'))
       .setTextInputComponent(
         new TextInputBuilder()
           .setCustomId('pred_mute')
           .setStyle(TextInputStyle.Short)
-          .setRequired(true)
+          .setRequired(false)
           .setMaxLength(100)
           .setPlaceholder(
             fillTemplate(configOf(data, 'mute').placeholder, {
@@ -828,7 +830,7 @@ function releaseButton(data, memberId) {
     .setStyle(ButtonStyle.Secondary);
 }
 
-// Кнопка «Размутить» — на каждой публикации, мут теперь обязателен
+// Кнопка «Размутить» — на публикации, только если мут был выдан
 function unmuteButton(data, memberId) {
   return new ButtonBuilder()
     .setCustomId(`predunmute:${memberId}`)
@@ -901,14 +903,28 @@ async function removePublicationButton(interaction, messageId, customId) {
 // ---------------------------------------------------------------------------
 // Публикация предупреждения — ответом на сообщение с «➕»
 // ---------------------------------------------------------------------------
+// Если мут не выдан, строки шаблона с {mute} вырезаем целиком:
+// в предупреждении без мута не должно быть ни слова про тайм-аут.
+function withoutMuteLines(template, values) {
+  const text = String(template || '');
+  if (values.mute) return text;
+  return text
+    .split('\n')
+    .filter((line) => !line.includes('{mute}'))
+    .join('\n');
+}
+
 function publicationView(interaction, values) {
   const data = read();
   const icon = avatars.thumbnail(interaction);
   const publication = data.publication || FALLBACK.publication;
 
-  const content = fillTemplate(publication.content || FALLBACK.publication.content, values);
+  const content = fillTemplate(
+    withoutMuteLines(publication.content || FALLBACK.publication.content, values),
+    values
+  );
   const description = fillTemplate(
-    publication.description || FALLBACK.publication.description,
+    withoutMuteLines(publication.description || FALLBACK.publication.description, values),
     values
   );
 
@@ -920,11 +936,8 @@ function publicationView(interaction, values) {
   // Аватарка SW — миниатюра справа
   if (icon) embed.setThumbnail(icon);
 
-  const buttons = [
-    createButton(data),
-    deleteButton(data),
-    unmuteButton(data, values.memberId),
-  ];
+  const buttons = [createButton(data), deleteButton(data)];
+  if (values.muted) buttons.push(unmuteButton(data, values.memberId));
   if (values.gulagApplied) buttons.push(releaseButton(data, values.memberId));
 
   return {
@@ -997,26 +1010,27 @@ async function submitPred(interaction) {
 
   const count = Number.parseInt(countRaw, 10);
 
-  // Мут обязателен: «1ч», «30м», «1ч 30м», «7 дней».
-  const muteMs = parseMute(mute);
-  if (muteMs === null) {
-    await interaction.reply(errorView(data, errorText(data, 'muteRequired')));
-    return;
+  // Мут необязателен: пустое поле — предупреждение без тайм-аута.
+  // Если поле заполнено: «1ч», «30м», «1ч 30м», «7 дней».
+  let muteMs = null;
+  if (mute) {
+    muteMs = parseMute(mute);
+    if (Number.isNaN(muteMs)) {
+      await interaction.reply(errorView(data, errorText(data, 'muteFormat')));
+      return;
+    }
+    if (muteMs > muteMaxMs(data)) {
+      await interaction.reply(errorView(data, errorText(data, 'muteTooLong')));
+      return;
+    }
   }
-  if (Number.isNaN(muteMs)) {
-    await interaction.reply(errorView(data, errorText(data, 'muteFormat')));
-    return;
-  }
-  if (muteMs > muteMaxMs(data)) {
-    await interaction.reply(errorView(data, errorText(data, 'muteTooLong')));
-    return;
-  }
+  const muted = muteMs !== null;
 
   // Мут и гулаг применяем до публикации, чтобы таблица не появилась без наказания.
   const cfg = configOf(data, 'gulag');
 
   let target = null;
-  if ((gulag || muteMs !== null) && interaction.guild) {
+  if ((gulag || muted) && interaction.guild) {
     try {
       target = await interaction.guild.members.fetch(user.id);
     } catch {
@@ -1024,12 +1038,12 @@ async function submitPred(interaction) {
     }
   }
 
-  if ((gulag || muteMs !== null) && !target) {
+  if ((gulag || muted) && !target) {
     await interaction.reply(errorView(data, errorText(data, 'noTarget')));
     return;
   }
 
-  if (muteMs !== null) {
+  if (muted) {
     try {
       await target.timeout(muteMs, 'Предупреждение: мут');
     } catch (err) {
@@ -1086,7 +1100,8 @@ async function submitPred(interaction) {
       ruleText: rule.text,
       count: String(count),
       act,
-      mute: formatMuteDuration(muteMs),
+      mute: muted ? formatMuteDuration(muteMs) : '',
+      muted,
       gulag: gulag
         ? configOf(data, 'gulag').yesText
         : configOf(data, 'gulag').noText,
@@ -1112,7 +1127,7 @@ async function submitPred(interaction) {
       user,
       ruleText: rule.text,
       moderator: interaction.user?.id ? `<@${interaction.user.id}>` : 'модератор',
-      muteMs,
+      muteMs: muted ? muteMs : null,
       gulag,
     });
 
@@ -1284,6 +1299,7 @@ module.exports = {
   pickPoint,
   pickRule,
   submitPred,
+  publicationView,
   askUnmute,
   unmuteMember,
   askReleaseGulag,
