@@ -749,6 +749,11 @@
     <div class="card">
       <h2>Личные сообщения</h2>
       <div class="row">
+        <label>ЛС при предупреждении без мута (markdown Discord)</label>
+        <textarea id="predDmWarning" data-field="pred-dm-warning" style="min-height:100px"></textarea>
+        <div class="counter" id="predDmWarningCounter">0</div>
+      </div>
+      <div class="row">
         <label>ЛС при муте (markdown Discord)</label>
         <textarea id="predDmMute" data-field="pred-dm-mute" style="min-height:140px"></textarea>
         <div class="counter" id="predDmMuteCounter">0</div>
@@ -781,7 +786,8 @@
       <div class="hint">
         Плейсхолдеры: <b>{ruleText}</b> — полное правило, <b>{moderator}</b> — упоминание модератора,
         <b>{expires}</b> — дата и время окончания мута. ЛС при муте и гулаге приходят при выдаче наказания
-        (если выданы сразу оба — уходит общее ЛС). ЛС о досрочном размуте, окончании мута и выпуске
+        (если выданы сразу оба — уходит общее ЛС). Если мут не выдан, приходит ЛС о предупреждении
+        (с упоминанием модератора). ЛС о досрочном размуте, окончании мута и выпуске
         из гулага приходят автоматически. Все ЛС приходят в рамке: наказания — цветом из «Цвет рамки»
         (основное), уведомления о размуте / окончании / выпуске — цветом «Выпуск и размут».
       </div>
@@ -3301,6 +3307,7 @@ function updatePredCounters() {
   }
 
   for (const [id, counterId] of [
+    ['predDmWarning', 'predDmWarningCounter'],
     ['predDmMuteGulag', 'predDmMuteGulagCounter'],
     ['predDmUnmuted', 'predDmUnmutedCounter'],
     ['predDmMuteExpired', 'predDmMuteExpiredCounter'],
@@ -3334,6 +3341,7 @@ function fillPredDom() {
     predPubContent: predState.publication?.content || '',
     predPubAuthor: predState.publication?.author || '',
     predPubDescription: predState.publication?.description || '',
+    predDmWarning: predState.dm?.warning || '',
     predDmMute: predState.dm?.mute || '',
     predDmMuteGulag: predState.dm?.muteGulag || '',
     predDmGulag: predState.dm?.gulag || '',
@@ -3419,6 +3427,7 @@ function bindPredFields() {
     predPubContent: (value) => { predState.publication = predState.publication || {}; predState.publication.content = value; },
     predPubAuthor: (value) => { predState.publication = predState.publication || {}; predState.publication.author = value; },
     predPubDescription: (value) => { predState.publication = predState.publication || {}; predState.publication.description = value; },
+    predDmWarning: (value) => { predState.dm = predState.dm || {}; predState.dm.warning = value; },
     predDmMute: (value) => { predState.dm = predState.dm || {}; predState.dm.mute = value; },
     predDmMuteGulag: (value) => { predState.dm = predState.dm || {}; predState.dm.muteGulag = value; },
     predDmGulag: (value) => { predState.dm = predState.dm || {}; predState.dm.gulag = value; },

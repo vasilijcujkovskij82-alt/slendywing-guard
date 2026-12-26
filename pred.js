@@ -121,6 +121,11 @@ const FALLBACK = {
   },
   // Личные сообщения участнику о наказании
   dm: {
+    // Пред без мута: только правило и модератор, ни слова про тайм-аут
+    warning:
+      '# > ༻Вам выдали предупреждение на сервере SlendyWing:\n' +
+      '## - ༻ │Вы нарушили правило: *{ruleText}*\n' +
+      '## - ༻ │Выдано предупреждение модератором: {moderator}',
     mute:
       '# > ༻Вы были замучены на сервере SlendyWing:\n' +
       '## - ༻ │Вы нарушили правило: *{ruleText}*\n' +
@@ -309,8 +314,9 @@ function confirmColor(data) {
   return parseColor(data?.colors?.confirm, DEFAULT_COLOR);
 }
 
-// Личные сообщения участнику: отдельно о муте, гулаге или общее при муте + гулаге.
-// Без мута (muteMs === null) шлём только про гулаг, а если гулага тоже нет — ничего.
+// Личные сообщения участнику: отдельно о предупреждении (без мута),
+// о муте, гулаге или общее при муте + гулаге.
+// Без мута шлём только предупреждение (с упоминанием модератора) или гулаг, если он выдан.
 // Каждое приходит в рамке (Components V2) цветом из «Цвет рамки» pred.json.
 async function sendPunishmentDm(data, values) {
   const dm = { ...FALLBACK.dm, ...(data.dm || {}) };
@@ -330,6 +336,8 @@ async function sendPunishmentDm(data, values) {
     messages.push(fillTemplate(dm.mute || FALLBACK.dm.mute, placeholders));
   } else if (values.gulag) {
     messages.push(fillTemplate(dm.gulag || FALLBACK.dm.gulag, placeholders));
+  } else {
+    messages.push(fillTemplate(dm.warning || FALLBACK.dm.warning, placeholders));
   }
 
   let failed = false;
