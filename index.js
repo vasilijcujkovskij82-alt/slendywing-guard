@@ -625,7 +625,11 @@ async function start() {
   // Новые карточки и так берут текущую иконку сервера.
 }
 
-client.once('clientReady', start);
+client.once('clientReady', () => {
+  start().catch((err) => {
+    console.log(`  [!] Ошибка запуска: ${err?.stack || err?.message || err}`);
+  });
+});
 
 client.on('channelCreate', async (channel) => {
   try {
@@ -638,7 +642,19 @@ client.on('channelCreate', async (channel) => {
   }
 });
 
-client.on('error', (err) => console.log(`  [!] Ошибка: ${err.message}`));
+// Сетевые сбои Discord не должны ронять процесс: просто пишем в лог,
+// discord.js сам переподключится, а сторож ниже подстрахует.
+client.on('error', (err) => console.log(`  [!] Ошибка: ${err?.message || err}`));
+client.on('shardError', (err) => console.log(`  [!] Ошибка соединения с Discord: ${err?.message || err}`));
+client.on('shardDisconnect', (event, id) =>
+  console.log(`  [!] Соединение с Discord потеряно (шард ${id}), код ${event?.code ?? '—'}`)
+);
+client.on('shardReconnecting', (id) =>
+  console.log(`  [i] Переподключение к Discord (шард ${id})...`)
+);
+client.on('shardResume', (id, replayed) =>
+  console.log(`  [OK] Связь с Discord восстановлена (шард ${id}, событий: ${replayed ?? 0}).`)
+);
 
 // Сразу убираем из канала служебное «ветка создана» для наших веток
 client.on('messageCreate', async (message) => {
@@ -1263,8 +1279,7 @@ const PORT = process.env.PORT;
 if (PORT) {
   const http = require('node:http');
 
-  http
-    .createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
       try {
         const url = new URL(req.url || '/', 'http://localhost');
 
@@ -1302,50 +1317,82 @@ if (PORT) {
         });
         res.end(JSON.stringify(body, null, 2));
       } catch (err) {
-        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end(`Server error: ${err.message}`);
+        console.log(`  [!] Ошибка HTTP-сервера: ${err?.message || err}`);
+        try {
+          if (!res.headersSent) {
+            res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+          }
+          res.end(`Server error: ${err.message}`);
+        } catch {}
       }
-    })
-    .listen(Number(PORT), () => {
-      console.log(`  HTTP-порт ${PORT} открыт (для хостинга)`);
     });
+
+  // Ошибка самого сервера (например, порт занят) не должна молча ронять процесс.
+  server.on('error', (err) => console.log(`  [!] Ошибка HTTP-сервера: ${err?.message || err}`));
+  server.listen(Number(PORT), () => {
+    console.log(`  HTTP-порт ${PORT} открыт (для хостинга)`);
+  });
 
   // Самопинг: не даём бесплатному Render уснуть.
   // Render сам передаёт переменную RENDER_EXTERNAL_URL.
-  const selfUrl = process.env.RENDER_EXTERNAL_URL;
+  // Пингуем сразу и каждые 2 минуты (запас на случай задержек сети),
+  // а ответ обязательно дочитываем/сбрасываем, чтобы не копить соединения.
+  const selfUrl =
+    process.env.RENDER_EXTERNAL_URL ||
+    (process.env.RENDER || process.env.PORT ? 'https://slendywing-guard.onrender.com' : '');
   if (selfUrl) {
+    const pingUrl = selfUrl.endsWith('/') ? selfUrl : `${selfUrl}/`;
     const ping = () => {
-      fetch(selfUrl, { signal: AbortSignal.timeout(20000) }).catch(() => {});
+      fetch(pingUrl, { signal: AbortSignal.timeout(20000) })
+        .then((res) => res.body?.cancel?.().catch(() => {}))
+        .catch(() => {});
     };
-    setInterval(ping, 10 * 60 * 1000);
-    console.log(`  Самопинг каждые 10 минут: ${selfUrl}`);
+    ping();
+    setInterval(ping, 2 * 60 * 1000).unref?.();
+    console.log(`  Самопинг каждые 2 минуты: ${pingUrl}`);
   }
 }
 
 // Если связь с Discord потерялась и бот не вернулся сам — переподключаемся.
 let offlineSince = 0;
-setInterval(() => {
+let reconnectAttempts = 0;
+let reconnecting = false;
+setInterval(async () => {
   if (client.isReady()) {
+    if (offlineSince) console.log('  [OK] Бот снова в сети.');
     offlineSince = 0;
+    reconnectAttempts = 0;
     return;
   }
+  if (reconnecting) return;
 
   if (!offlineSince) offlineSince = Date.now();
-  if (Date.now() - offlineSince < 10 * 60 * 1000) return;
+  // Первая попытка — через 10 минут без связи, дальше — каждые 2 минуты
+  const waitMs = reconnectAttempts ? 2 * 60 * 1000 : 10 * 60 * 1000;
+  if (Date.now() - offlineSince < waitMs) return;
 
   offlineSince = Date.now();
-  console.log('  [!] Нет связи с Discord дольше 10 минут — переподключаюсь...');
+  reconnectAttempts += 1;
+  reconnecting = true;
+  console.log(`  [!] Нет связи с Discord — переподключаюсь (попытка ${reconnectAttempts})...`);
 
   try {
-    client.destroy();
-  } catch {}
-
-  client.login(TOKEN).catch((err) => {
-    console.log(`  [!] Переподключение не удалось: ${err.message}`);
-  });
-}, 60 * 1000);
+    try {
+      client.destroy();
+    } catch {}
+    await client.login(TOKEN);
+    console.log('  [OK] Переподключение выполнено.');
+  } catch (err) {
+    console.log(`  [!] Переподключение не удалось: ${err?.message || err}`);
+  } finally {
+    reconnecting = false;
+  }
+}, 30 * 1000).unref?.();
 
 // Одиночная ошибка в обработчике не должна ронять всего бота.
-process.on('unhandledRejection', (err) => {
-  console.log(`  [!] Необработанная ошибка: ${err?.message || err}`);
-});
+function logProcessError(kind, err) {
+  const rssMb = Math.round(process.memoryUsage().rss / 1024 / 1024);
+  console.log(`  [!] ${kind}: ${err?.stack || err?.message || err} (память ${rssMb} МБ)`);
+}
+process.on('unhandledRejection', (err) => logProcessError('Необработанная ошибка', err));
+process.on('uncaughtException', (err) => logProcessError('Непойманная ошибка', err));
