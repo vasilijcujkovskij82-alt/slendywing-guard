@@ -158,6 +158,10 @@ const COMMANDS = [
     defaultMemberPermissions: '0',
   },
   {
+    name: 'нарушения',
+    description: 'Показать раздел «Нарушения» (система предупреждений)',
+  },
+  {
     // Полная копия /навигация — для проверок, чтобы не трогать основную команду
     name: 'тест',
     description: 'Тестовая копия /навигация — отправляет такую же карточку',
@@ -713,7 +717,7 @@ client.on('interactionCreate', async (interaction) => {
       try {
         await sendSection(interaction, id.slice(4), 'nav');
       } catch (err) {
-        console.log(`  [!] Ошибка навигации: ${err.message}`);
+        console.log(`  [!] Ошибка навигации (${id}): ${err?.stack || err?.message || err}`);
       }
       return;
     }
@@ -722,7 +726,7 @@ client.on('interactionCreate', async (interaction) => {
       try {
         await sendSection(interaction, id.slice(5), 'test');
       } catch (err) {
-        console.log(`  [!] Ошибка тестовой навигации: ${err.message}`);
+        console.log(`  [!] Ошибка тестовой навигации (${id}): ${err?.stack || err?.message || err}`);
       }
       return;
     }
@@ -1096,6 +1100,12 @@ client.on('interactionCreate', async (interaction) => {
         embeds: [embed],
         components: isTest ? testNavRows() : navRows(),
       });
+      return;
+    }
+
+    if (interaction.commandName === 'нарушения') {
+      // Тот же раздел, что и по кнопке «НАРУШЕНИЯ» в /навигация
+      await sendSection(interaction, 'violations', 'nav');
       return;
     }
 
