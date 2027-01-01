@@ -1275,6 +1275,7 @@ client.login(TOKEN).catch((err) => {
 // Мини-HTTP-сервер. Нужен только для хостинга (Render), локально не мешает.
 // ---------------------------------------------------------------------------
 const PORT = process.env.PORT;
+const selfPing = { count: 0, lastAt: null, ok: null };
 
 if (PORT) {
   const http = require('node:http');
@@ -1307,6 +1308,8 @@ if (PORT) {
           botOnline: client.isReady(),
           botTag: client.user ? client.user.tag : null,
           uptimeSec: Math.round(process.uptime()),
+          memMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
+          selfPing: { count: selfPing.count, lastAt: selfPing.lastAt, ok: selfPing.ok },
           avatarUrl: avatars.thumbnail({ client, guild: resolveGuild() }),
           authorIcon: avatars.authorIcon({ client, guild: resolveGuild() }),
           guilds: client.guilds.cache.map((g) => ({ name: g.name, id: g.id })),
@@ -1343,9 +1346,16 @@ if (PORT) {
   if (selfUrl) {
     const pingUrl = selfUrl.endsWith('/') ? selfUrl : `${selfUrl}/`;
     const ping = () => {
+      selfPing.count += 1;
+      selfPing.lastAt = new Date().toISOString();
       fetch(pingUrl, { signal: AbortSignal.timeout(20000) })
-        .then((res) => res.body?.cancel?.().catch(() => {}))
-        .catch(() => {});
+        .then((res) => {
+          selfPing.ok = res.ok;
+          return res.body?.cancel?.().catch(() => {});
+        })
+        .catch(() => {
+          selfPing.ok = false;
+        });
     };
     ping();
     setInterval(ping, 2 * 60 * 1000).unref?.();

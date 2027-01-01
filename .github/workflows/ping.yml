@@ -6,13 +6,31 @@ on:
   workflow_dispatch:
 
 jobs:
-  ping:
+  # GitHub сильно задерживает cron (бывает раз в 4–8 часов), а бесплатный
+  # Render засыпает через 15 минут без внешних запросов. Поэтому один запуск
+  # держит пинг ~5ч45м, а второй job продолжает ещё ~5ч45м — вместе ~11.5ч.
+  # Пинг из самого Render не считается активностью, поэтому нужен внешний.
+  ping-1:
     runs-on: ubuntu-latest
+    timeout-minutes: 355
     steps:
-      - name: Ping Render service
+      - name: Ping Render every 4 minutes (~5h45m)
         run: |
-          for i in 1 2 3; do
-            curl -fsS --max-time 120 https://slendywing-guard.onrender.com/ && break
-            echo "attempt $i failed, retry in 15s"
-            sleep 15
+          END=$((SECONDS + 20700))
+          while [ $SECONDS -lt $END ]; do
+            curl -fsS --max-time 120 https://slendywing-guard.onrender.com/ > /dev/null || true
+            sleep 240
+          done
+
+  ping-2:
+    needs: ping-1
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Ping Render every 4 minutes (~5h45m more)
+        run: |
+          END=$((SECONDS + 20700))
+          while [ $SECONDS -lt $END ]; do
+            curl -fsS --max-time 120 https://slendywing-guard.onrender.com/ > /dev/null || true
+            sleep 240
           done
