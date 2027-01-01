@@ -11,12 +11,6 @@ jobs:
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
         run: |
-          echo "=== LOGS A ==="
-          curl -sS -w "\nHTTP %{http_code}\n" -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/logs?ownerId=tea-dbec99rncjis73dpll6g&resourceId=srv-dbech3m7bikc7380cs6g&limit=5" | head -c 3000
-          echo
-          echo "=== LOGS B ==="
-          curl -sS -w "\nHTTP %{http_code}\n" -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/logs?ownerId=tea-dbec99rncjis73dpll6g&resource=srv-dbech3m7bikc7380cs6g&limit=5" | head -c 3000
-          echo
-          echo "=== LOGS C ==="
-          curl -sS -w "\nHTTP %{http_code}\n" -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/services/srv-dbech3m7bikc7380cs6g/logs?limit=5" | head -c 3000
-          echo
+          echo "=== LOGS ==="
+          curl -sS -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/logs?ownerId=tea-dbec99rncjis73dpll6g&resource=srv-dbech3m7bikc7380cs6g&limit=100&direction=backward" -o logs.json
+          node -e "const j=require('./logs.json');console.log('count',j.logs?.length,'hasMore',j.hasMore,'next',j.nextStartTime,j.nextEndTime);for(const l of (j.logs||[]).reverse()){console.log(l.timestamp,'|',l.message.replace(/\x1b\[[0-9;]*m/g,''))}"
