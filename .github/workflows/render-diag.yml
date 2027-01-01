@@ -11,9 +11,12 @@ jobs:
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
         run: |
-          echo "=== SERVICE ==="
-          curl -sS -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/services/srv-dbech3m7bikc7380cs6g" | head -c 4000
+          echo "=== LOGS A ==="
+          curl -sS -w "\nHTTP %{http_code}\n" -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/logs?ownerId=tea-dbec99rncjis73dpll6g&resourceId=srv-dbech3m7bikc7380cs6g&limit=5" | head -c 3000
           echo
-          echo "=== EVENTS ==="
-          curl -sS -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/services/srv-dbech3m7bikc7380cs6g/events?limit=30" | head -c 20000
+          echo "=== LOGS B ==="
+          curl -sS -w "\nHTTP %{http_code}\n" -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/logs?ownerId=tea-dbec99rncjis73dpll6g&resource=srv-dbech3m7bikc7380cs6g&limit=5" | head -c 3000
+          echo
+          echo "=== LOGS C ==="
+          curl -sS -w "\nHTTP %{http_code}\n" -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/services/srv-dbech3m7bikc7380cs6g/logs?limit=5" | head -c 3000
           echo
