@@ -1,0 +1,19 @@
+name: Render diagnostics
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Service and events
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: |
+          echo "=== SERVICE ==="
+          curl -sS -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/services/srv-dbech3m7bikc7380cs6g" | head -c 4000
+          echo
+          echo "=== EVENTS ==="
+          curl -sS -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/services/srv-dbech3m7bikc7380cs6g/events?limit=30" | head -c 20000
+          echo
